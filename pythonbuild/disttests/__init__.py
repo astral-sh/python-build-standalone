@@ -565,11 +565,6 @@ assert errors == ["main thread is not in main loop"], errors
             )
 
     @unittest.skipUnless(sys.platform == "linux", "Linux-specific socket constant")
-    # TODO(jjh) remove when musl builds use a sysroot
-    @unittest.skipIf(
-        os.environ["TARGET_TRIPLE"].endswith("-musl"),
-        "kernel headers not available in musl",
-    )
     def test_socket_af_vsock(self):
         import socket
 

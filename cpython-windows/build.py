@@ -763,9 +763,7 @@ def build_libffi(
 
         ffi_archive = download_entry(LIBFFI_ENTRY, BUILD)
         extract_tar_to_directory(ffi_archive, td)
-        ffi_source_path = (
-            td / f"cpython-source-deps-libffi-{DOWNLOADS[LIBFFI_ENTRY]['version']}"
-        )
+        ffi_source_path = td / f"libffi-{DOWNLOADS[LIBFFI_ENTRY]['version']}"
 
         # We build libffi by running the build script that CPython ships.
         python_archive = download_entry(python, BUILD)

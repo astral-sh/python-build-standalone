@@ -37,7 +37,7 @@ def main() -> None:
                 "https://pypi.org/simple",
                 "--no-cache-dir",
                 "--only-binary=:all:",
-                "cffi",
+                "cffi==2.1.1",
             ],
             check=True,
         )

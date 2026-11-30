@@ -288,6 +288,8 @@ jobs:
     needs: update-versions
     if: ${{ !inputs.dry-run }}
     uses: $/.github/workflows/publish-docs.yml
+    secrets:
+      RELEASES_STS_API_URL: ${{ secrets.RELEASES_STS_API_URL }}
     permissions:
       contents: read
       id-token: write

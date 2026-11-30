@@ -3,6 +3,9 @@ name: Publish docs
 
 on:
   workflow_call:
+    secrets:
+      RELEASES_STS_API_URL:
+        required: true
     inputs:
       ref:
         description: "The commit SHA, tag, or branch to publish. Defaults to the selected workflow ref."

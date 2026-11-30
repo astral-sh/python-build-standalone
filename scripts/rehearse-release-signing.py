@@ -20,8 +20,6 @@ import json
 import os
 import struct
 import tarfile
-import urllib.parse
-import urllib.request
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -34,33 +32,10 @@ class Member:
     data: bytes | None
 
 
-def sha256(data: bytes) -> str:
-    """Return the digest used by GitHub release assets and PBS checksums."""
-    return hashlib.sha256(data).hexdigest()
-
-
-def download(tag: str, version: str, target: str, output: Path) -> None:
-    """Download one published stripped archive and verify GitHub's asset digest."""
-    name = f"cpython-{version}+{tag}-{target}-install_only_stripped.tar.gz"
-    url = (
-        "https://api.github.com/repos/astral-sh/python-build-standalone/"
-        f"releases/tags/{urllib.parse.quote(tag, safe='')}"
-    )
-    headers = {"Accept": "application/vnd.github+json"}
-    if token := os.environ.get("GH_TOKEN"):
-        headers["Authorization"] = f"Bearer {token}"
-    with urllib.request.urlopen(urllib.request.Request(url, headers=headers)) as source:
-        release = json.load(source)
-    if release["draft"] or release["tag_name"] != tag:
-        raise ValueError("Expected a published release")
-    [asset] = [asset for asset in release["assets"] if asset["name"] == name]
-    with urllib.request.urlopen(asset["browser_download_url"]) as source:
-        data = source.read()
-    if asset["digest"] != f"sha256:{sha256(data)}" or asset["size"] != len(data):
-        raise ValueError(f"Release asset digest or size differs: {name}")
-    output.mkdir(parents=True)
-    (output / name).write_bytes(data)
-    print(f"Downloaded {name} ({sha256(data)})")
+def sha256(path: Path) -> str:
+    """Compute the checksum for an assembled archive."""
+    with path.open("rb") as file:
+        return hashlib.file_digest(file, "sha256").hexdigest()
 
 
 def read_archive(path: Path) -> list[Member]:
@@ -176,14 +151,10 @@ def replacements(
     return found
 
 
-def assemble(archive: Path, system: str, signed: Path, output: Path) -> None:
+def assemble(members: list[Member], binaries: dict[str, bytes], output: Path) -> None:
     """Replace all native code and write a new archive with its checksum sidecar."""
-    members = read_archive(archive)
-    binaries = replacements(signed, native_members(members, system), system)
     output.parent.mkdir(parents=True, exist_ok=True)
-    if output.exists():
-        raise FileExistsError(output)
-    with tarfile.open(output, "w:gz") as destination:
+    with tarfile.open(output, "x:gz") as destination:
         for member in members:
             info = copy.copy(member.info)
             data = binaries.get(info.name, member.data)
@@ -193,15 +164,13 @@ def assemble(archive: Path, system: str, signed: Path, output: Path) -> None:
                     info.pax_headers = {**info.pax_headers, "size": str(len(data))}
             destination.addfile(info, io.BytesIO(data) if data is not None else None)
     output.with_name(f"{output.name}.sha256").write_text(
-        f"{sha256(output.read_bytes())}  {output.name}\n", encoding="utf-8"
+        f"{sha256(output)}  {output.name}\n", encoding="utf-8"
     )
 
 
-def check(archive: Path, system: str, signed: Path, assembled: Path) -> None:
+def check(before: list[Member], binaries: dict[str, bytes], assembled: Path) -> None:
     """Check every member's bytes and metadata against its expected replacement."""
-    before = read_archive(archive)
     after = read_archive(assembled)
-    binaries = replacements(signed, native_members(before, system), system)
     if len(before) != len(after):
         raise ValueError("Archive member count changed")
     for original, actual in zip(before, after, strict=True):
@@ -227,7 +196,7 @@ def check(archive: Path, system: str, signed: Path, assembled: Path) -> None:
         if actual_pax != expected_pax:
             raise ValueError(f"Archive extended metadata changed: {original.info.name}")
     if assembled.with_name(f"{assembled.name}.sha256").read_text().split() != [
-        sha256(assembled.read_bytes()),
+        sha256(assembled),
         assembled.name,
     ]:
         raise ValueError("Assembled archive checksum differs")
@@ -238,27 +207,26 @@ def main() -> None:
     """Run one phase of the release-signing rehearsal."""
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command", required=True)
-    fetch = commands.add_parser("download")
-    fetch.add_argument("tag")
-    fetch.add_argument("version")
-    fetch.add_argument("target")
-    fetch.add_argument("output", type=Path)
     for name in ("prepare", "assemble", "check"):
         command = commands.add_parser(name)
         command.add_argument("system", choices=("macos", "windows"))
         command.add_argument("archive", type=Path)
         if name != "prepare":
             command.add_argument("signed", type=Path)
-        command.add_argument("output", type=Path)
+        command.add_argument("output_dir", type=Path)
     args = parser.parse_args()
-    if args.command == "download":
-        download(args.tag, args.version, args.target, args.output)
-    elif args.command == "prepare":
-        prepare(args.archive, args.system, args.output)
-    elif args.command == "assemble":
-        assemble(args.archive, args.system, args.signed, args.output)
-    else:
-        check(args.archive, args.system, args.signed, args.output)
+    if args.command == "prepare":
+        prepare(args.archive, args.system, args.output_dir)
+        return
+
+    members = read_archive(args.archive)
+    binaries = replacements(
+        args.signed, native_members(members, args.system), args.system
+    )
+    assembled = args.output_dir / args.archive.name
+    if args.command == "assemble":
+        assemble(members, binaries, assembled)
+    check(members, binaries, assembled)
 
 
 if __name__ == "__main__":

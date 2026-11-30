@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: Published PBS release to rehearse
+        description: Attested PBS release to rehearse
         type: string
         default: "20260901"
       python-version:
@@ -77,22 +77,25 @@ jobs:
           version: "0.13.10"
           checksum: ${{ matrix.uv-checksum }}
           enable-cache: false
-      - name: Download published archive
+      - name: Download and verify published archive
         env:
           GH_TOKEN: ${{ github.token }}
-        run: uv run --locked scripts/rehearse-release-signing.py download "$RELEASE_TAG" "$PYTHON_VERSION" "$TARGET" original
+          GH_REPO: astral-sh/python-build-standalone
+        run: |
+          archive="cpython-${PYTHON_VERSION}+${RELEASE_TAG}-${TARGET}-install_only_stripped.tar.gz"
+          gh release download --dir original --pattern "$archive" -- "$RELEASE_TAG"
+          gh release verify-asset -- "$RELEASE_TAG" "original/$archive"
       - name: Reassemble without signing
         run: |
-          archive=(original/*.tar.gz)
-          uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" "${archive[0]}" "unsigned/$TARGET"
-          uv run --locked scripts/rehearse-release-signing.py assemble "$SYSTEM" "${archive[0]}" "unsigned/$TARGET" "assembled/$(basename "${archive[0]}")"
-          uv run --locked scripts/rehearse-release-signing.py check "$SYSTEM" "${archive[0]}" "unsigned/$TARGET" "assembled/$(basename "${archive[0]}")"
+          uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET"
+          uv run --locked scripts/rehearse-release-signing.py assemble "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" assembled
       - name: Exercise assembled Python
         run: |
           mkdir installed
           tar -xzf assembled/*.tar.gz -C installed
           "installed/python/$PYTHON_BINARY" -I scripts/smoke-test-signed-python.py
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        if: inputs.sign
         with:
           name: signing-source-${{ matrix.target }}
           path: original/*.tar.gz
@@ -132,9 +135,7 @@ jobs:
           path: original
       - name: Prepare native code
         id: prepare
-        run: |
-          archive=(original/*.tar.gz)
-          uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" "${archive[0]}" "unsigned/$TARGET"
+        run: uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET"
       - name: Sign and notarize macOS binaries
         if: matrix.system == 'macos'
         uses: astral-sh/github-actions/sign-macos@8c3cdbd26db5b9ed8c75193802db22040888af8c # 2026.11.19.1
@@ -169,10 +170,7 @@ jobs:
           certificate-profile-name: ${{ secrets.CODESIGN_CERTIFICATE_PROFILE_NAME }}
           certificate-subject: ${{ secrets.CODESIGN_CERTIFICATE_SUBJECT }}
       - name: Reassemble signed archive
-        run: |
-          archive=(original/*.tar.gz)
-          uv run --locked scripts/rehearse-release-signing.py assemble "$SYSTEM" "${archive[0]}" "signed/$TARGET" "assembled/$(basename "${archive[0]}")"
-          uv run --locked scripts/rehearse-release-signing.py check "$SYSTEM" "${archive[0]}" "signed/$TARGET" "assembled/$(basename "${archive[0]}")"
+        run: uv run --locked scripts/rehearse-release-signing.py assemble "$SYSTEM" original/*.tar.gz "signed/$TARGET" assembled
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
         with:
           name: signed-rehearsal-${{ matrix.target }}
@@ -213,9 +211,8 @@ jobs:
           name: signed-rehearsal-${{ matrix.target }}
       - name: Check complete archive contents
         run: |
-          archive=(original/*.tar.gz)
-          uv run --locked scripts/rehearse-release-signing.py check "$SYSTEM" "${archive[0]}" "signed/$TARGET" "assembled/$(basename "${archive[0]}")"
-          uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" "assembled/$(basename "${archive[0]}")" packaged-binaries
+          uv run --locked scripts/rehearse-release-signing.py check "$SYSTEM" original/*.tar.gz "signed/$TARGET" assembled
+          uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" assembled/*.tar.gz packaged-binaries
       - name: Verify packaged signatures
         uses: astral-sh/github-actions/verify-binaries@8c3cdbd26db5b9ed8c75193802db22040888af8c # 2026.11.19.1
         with:

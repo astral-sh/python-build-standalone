@@ -48,7 +48,14 @@ class TestPythonInterpreter(unittest.TestCase):
     @unittest.skipUnless(sys.platform in ("darwin", "linux"), "Unix extension linkage")
     def test_extension_linkage(self):
         self.assertIn("_io", sys.builtin_module_names)
-        for name in ("math", "_ssl", "_sqlite3"):
+        for name in (
+            "math",
+            "_ssl",
+            "_sqlite3",
+            "_curses",
+            "_curses_panel",
+            "readline",
+        ):
             with self.subTest(module=name):
                 spec = importlib.import_module(name).__spec__
                 assert spec is not None
@@ -153,9 +160,15 @@ class TestPythonInterpreter(unittest.TestCase):
     @unittest.skipIf("TERM" not in os.environ, "TERM not set")
     def test_curses_interactive(self):
         import curses
+        import curses.panel
 
         curses.initscr()
-        curses.endwin()
+        try:
+            panel = curses.panel.new_panel(curses.newwin(1, 1))
+            self.assertIs(curses.panel.top_panel(), panel)
+            self.assertIs(curses.panel.bottom_panel(), panel)
+        finally:
+            curses.endwin()
 
     def test_hashlib(self):
         import hashlib

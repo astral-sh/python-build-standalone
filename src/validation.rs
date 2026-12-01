@@ -323,9 +323,14 @@ static ELF_ALLOWED_LIBRARIES_BY_TRIPLE: Lazy<HashMap<&'static str, Vec<&'static 
         .collect()
     });
 
+const NCURSESW_SONAME: &str = "libncursesw.so.6";
+
 static ELF_ALLOWED_LIBRARIES_BY_MODULE: Lazy<HashMap<&'static str, Vec<&'static str>>> =
     Lazy::new(|| {
         [
+            ("_curses", vec![NCURSESW_SONAME]),
+            ("_curses_panel", vec![NCURSESW_SONAME]),
+            ("readline", vec![NCURSESW_SONAME]),
             (
                 // libcrypt is provided by the system, but only on older distros.
                 "_crypt",
@@ -1010,6 +1015,7 @@ fn validate_elf<Elf: FileHeader<Endian = Endianness>>(
     let mut has_fortify_symbol = false;
 
     let mut system_links = BTreeSet::new();
+    let mut bundled_links = BTreeSet::new();
     for link in &json.build_info.core.links {
         if link.system.unwrap_or_default() {
             system_links.insert(link.name.as_str());
@@ -1018,6 +1024,9 @@ fn validate_elf<Elf: FileHeader<Endian = Endianness>>(
     for extension in json.build_info.extensions.values() {
         for variant in extension {
             for link in &variant.links {
+                if let Some(path) = &link.path_dynamic {
+                    bundled_links.insert(path.as_str());
+                }
                 if link.system.unwrap_or_default() {
                     system_links.insert(link.name.as_str());
                 }
@@ -1138,7 +1147,9 @@ fn validate_elf<Elf: FileHeader<Endian = Endianness>>(
                         && !lib.starts_with("libc.so")
                         && !lib.starts_with("libgcc_s.so");
 
-                    if requires_annotation {
+                    if requires_annotation
+                        && !bundled_links.contains(format!("install/lib/{lib}").as_str())
+                    {
                         if lib.starts_with("lib") {
                             if let Some(index) = lib.rfind(".so") {
                                 let lib_name = &lib[3..index];
@@ -1251,6 +1262,8 @@ fn validate_elf<Elf: FileHeader<Endian = Endianness>>(
                     // Non-local symbols belonging to dependencies should have hidden visibility
                     // to prevent them from being exported.
                     if DEPENDENCY_PACKAGE_SYMBOLS.contains(&name.as_ref())
+                        && !(name == "winstr"
+                            && path == Path::new("python/install/lib").join(NCURSESW_SONAME))
                         && matches!(symbol.st_bind(), STB_GLOBAL | STB_WEAK)
                         && symbol.st_shndx(endian) != SHN_UNDEF
                         && symbol.st_visibility() != STV_HIDDEN
@@ -2337,7 +2350,11 @@ fn validate_distribution(
                 );
             }
 
-            if let Some(shared) = &ext.shared_lib {
+            let dependencies = ext
+                .links
+                .iter()
+                .filter_map(|link| link.path_dynamic.as_ref());
+            for shared in ext.shared_lib.iter().chain(dependencies) {
                 if !seen_paths.contains(&PathBuf::from("python").join(shared)) {
                     context.errors.push(format!(
                         "extension module {name} references missing shared library path {shared}"

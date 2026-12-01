@@ -151,9 +151,7 @@ _ctypes_test:
   links:
     - m
 
-# Keep both modules built in so they share the bundled ncurses screen state on Linux.
 _curses:
-  build-mode: static
   sources:
     - _cursesmodule.c
   defines:
@@ -175,7 +173,6 @@ _curses:
         - .*-apple-darwin
 
 _curses_panel:
-  build-mode: static
   sources:
     - _curses_panel.c
   defines:

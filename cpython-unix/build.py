@@ -671,6 +671,8 @@ def python_build_info(
             if libname in libraries:
                 entry = {"name": libname, "path_static": "build/lib/lib%s.a" % libname}
 
+                if libname == "ncursesw" and not static:
+                    entry["path_dynamic"] = "install/lib/libncursesw.so.6"
                 links.append(entry)
             else:
                 links.append({"name": libname, "system": True})

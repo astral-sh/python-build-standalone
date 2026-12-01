@@ -62,6 +62,11 @@ CONFIGURE_FLAGS=(
     --enable-symlinks
 )
 
+if [[ "${PYBUILD_PLATFORM}" = linux* && -z "${STATIC}" ]]; then
+    # Keep the normal archives for panelw and consumers of the build artifacts.
+    CONFIGURE_FLAGS+=(--with-shared --with-normal)
+fi
+
 # ncurses wants --with-build-cc when cross-compiling. But it insists on CC
 # and this value not being equal, even though using the same binary with
 # different compiler flags is doable!

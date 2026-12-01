@@ -107,3 +107,15 @@ jobs:
             --title "Update python-build-standalone documentation" \
             --body "Automated documentation update from https://github.com/${GITHUB_REPOSITORY}/commit/${DOCS_REVISION}." \
             --label documentation
+
+      - name: Merge pull request
+        if: steps.commit.outputs.changed == 'true'
+        working-directory: astral-docs
+        env:
+          GH_TOKEN: ${{ steps.token.outputs.token }}
+          DOCS_BRANCH: ${{ steps.commit.outputs.branch_name }}
+        run: |
+          # Wait for PR to be created before merging
+          sleep 10
+          # Use admin to bypass required review
+          gh pr merge --squash --admin "$DOCS_BRANCH"

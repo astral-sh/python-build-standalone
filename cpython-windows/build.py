@@ -757,37 +757,9 @@ def build_libffi(
     with tempfile.TemporaryDirectory(prefix="libffi-build-") as td:
         td = pathlib.Path(td)
 
-        ffi_source_path = td / "libffi"
-
-        # As of April 15, 2020, the libffi source release on GitHub doesn't
-        # have patches that we need to build. https://bugs.python.org/issue40293
-        # tracks getting a proper release. Until then, git clone the repo.
-        subprocess.run(
-            [
-                "git.exe",
-                "-c",
-                "core.autocrlf=input",
-                "clone",
-                "--single-branch",
-                "--branch",
-                "libffi",
-                "https://github.com/python/cpython-source-deps.git",
-                str(ffi_source_path),
-            ],
-            check=True,
-        )
-
-        subprocess.run(
-            [
-                "git.exe",
-                "-c",
-                "core.autocrlf=input",
-                "checkout",
-                "73b247f34ef3ae1859b8c2c34d321d34ebc5db15",
-            ],
-            cwd=ffi_source_path,
-            check=True,
-        )
+        ffi_archive = download_entry("libffi", BUILD)
+        extract_tar_to_directory(ffi_archive, td)
+        ffi_source_path = td / f"libffi-{DOWNLOADS['libffi']['version']}"
 
         # We build libffi by running the build script that CPython ships.
         python_archive = download_entry(python, BUILD)
@@ -1893,7 +1865,8 @@ def main() -> None:
             )
 
         libffi_archive = BUILD / (
-            f"libffi-{target_triple}-{build_options}-{compiler_cache_key}.tar"
+            f"libffi-{DOWNLOADS['libffi']['version']}-{target_triple}-"
+            f"{build_options}-{compiler_cache_key}.tar"
         )
         if not libffi_archive.exists():
             build_libffi(

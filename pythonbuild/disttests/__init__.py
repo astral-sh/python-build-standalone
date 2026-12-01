@@ -252,9 +252,6 @@ class TestPythonInterpreter(unittest.TestCase):
 
         conn.close()
 
-    @unittest.skipUnless(
-        sys.platform in ("darwin", "linux"), "CTE correction applies on macOS and Linux"
-    )
     def test_sqlite_reused_ctes(self):
         import sqlite3
 

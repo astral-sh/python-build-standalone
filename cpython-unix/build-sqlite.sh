@@ -12,6 +12,8 @@ export PATH=${TOOLS_PATH}/${TOOLCHAIN}/bin:${TOOLS_PATH}/host/bin:$PATH
 tar -xf "sqlite-autoconf-${SQLITE_VERSION}.tar.gz"
 pushd "sqlite-autoconf-${SQLITE_VERSION}"
 
+# TODO(jjh): Remove when 3.54.2 or later is released with this patch
+patch -p1 -i "${ROOT}/patch-sqlite-3.54.1-cte.patch"
 
 CONFIGURE_FLAGS="--build=${BUILD_TRIPLE} --host=${TARGET_TRIPLE}"
 CONFIGURE_FLAGS="${CONFIGURE_FLAGS} --prefix=/tools/deps --disable-shared"

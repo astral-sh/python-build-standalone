@@ -293,6 +293,9 @@ def simple_build(
 
         build_env.copy_file(archive)
         build_env.copy_file(SUPPORT / ("build-%s.sh" % entry))
+        if entry == "sqlite":
+            # TODO(jjh): Remove when sqlite 3.54.2 or later is released with this patch
+            build_env.copy_file(SUPPORT / "patch-sqlite-3.54.1-cte.patch")
 
         env = {
             "%s_VERSION" % entry.upper().replace("-", "_").replace(".", "_"): DOWNLOADS[

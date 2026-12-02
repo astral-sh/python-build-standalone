@@ -329,7 +329,7 @@ pub async fn command_fetch_release_distributions(args: &ArgMatches) -> Result<()
         for i in 0..za.len() {
             let mut zf = za.by_index(i)?;
 
-            let name = zf.name().to_string();
+            let name = zf.name()?.into_owned();
 
             let parts = name.split('-').collect::<Vec<_>>();
 

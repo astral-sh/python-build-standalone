@@ -3,7 +3,7 @@ name = "python-build-standalone"
 version = "0.1.0"
 description = "Produces standalone, highly-redistributable builds of Python."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.14"
 dependencies = [
     "astral-yaml>=0.0.7",
     "docker>=7.1.0",

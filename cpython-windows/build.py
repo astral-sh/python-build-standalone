@@ -1057,8 +1057,10 @@ def collect_python_build_artifacts(
             entry["objs"].append(f"build/extensions/{ext}/{obj}")
 
         for lib in CONVERT_TO_BUILTIN_EXTENSIONS.get(ext, {}).get("shared_depends", []):
+            # Only dependencies built by PCbuild use its debug suffix.
+            suffix = debug_suffix if lib in depends_projects else ""
             entry["links"].append(
-                {"name": lib, "path_dynamic": f"install/DLLs/{lib}.dll"}
+                {"name": lib, "path_dynamic": f"install/DLLs/{lib}{suffix}.dll"}
             )
 
         for lib in CONVERT_TO_BUILTIN_EXTENSIONS.get(ext, {}).get(

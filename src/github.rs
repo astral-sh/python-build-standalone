@@ -25,13 +25,13 @@ use {
     sha2::{Digest, Sha256},
     std::{
         collections::{BTreeMap, BTreeSet, HashMap},
-        io::Read,
-        path::PathBuf,
+        io::Cursor,
+        path::{Path, PathBuf},
         str::FromStr,
         time::{Duration, SystemTime},
     },
     url::Url,
-    zip::ZipArchive,
+    zip_codec::{DecodePolicy, Member, ZipArchive},
 };
 
 /// A retry strategy for GitHub uploads.
@@ -71,6 +71,88 @@ async fn fetch_artifact(
         .await?;
 
     Ok(res)
+}
+
+/// Extract release distributions and return the inputs for install-only archives.
+async fn extract_release_artifact(
+    data: &[u8],
+    dest_dir: &Path,
+    release_version_range: &pep440_rs::VersionSpecifier,
+) -> Result<Vec<PathBuf>> {
+    // With compression-level 0, actions/upload-artifact streams stored members
+    // with a data descriptor after each payload.
+    let policy = DecodePolicy::default().allow_stored_data_descriptors(true);
+    let mut archive = ZipArchive::open_with_policy(Cursor::new(data), policy).await?;
+    let mut install_paths = vec![];
+
+    for index in 0..archive.entries().len() {
+        let name = archive.entries()[index].directory().path().to_owned();
+
+        let Some((version, target)) = name
+            .strip_prefix("cpython-")
+            .filter(|s| !s.contains('/'))
+            .and_then(|s| s.split_once('-'))
+        else {
+            println!("ignoring {name} not a cpython artifact");
+            continue;
+        };
+
+        let python_version = pep440_rs::Version::from_str(version)?;
+        if !release_version_range.contains(&python_version) {
+            println!("{name} not in release version range {release_version_range}");
+            continue;
+        }
+
+        // Iterate over `RELEASE_TRIPLES` in reverse-order to ensure that if any triple is a
+        // substring of another, the longest match is used.
+        let Some((release, suffix)) = RELEASE_TRIPLES.iter().rev().find_map(|(triple, release)| {
+            let (_, suffix) = target.split_once(triple)?;
+            Some((release, suffix.strip_prefix('-')?))
+        }) else {
+            println!("ignoring {name} does not match any registered release triples");
+            continue;
+        };
+
+        let Some(suffix) = suffix.strip_suffix(".tar.zst") else {
+            println!("ignoring {name} not a .tar.zst artifact");
+            continue;
+        };
+
+        let Some((build_suffix, _)) = suffix
+            .rsplit_once('-')
+            .filter(|(_, timestamp)| timestamp.len() == "YYYYMMDDTHHMM".len())
+        else {
+            println!("ignoring {name} missing a build timestamp");
+            continue;
+        };
+
+        if !release.suffixes(None).any(|suffix| build_suffix == suffix) {
+            println!("ignoring {name} not a release artifact for triple");
+            continue;
+        }
+
+        let Some(Member::File { mut payload, .. }) = archive.member(index).await? else {
+            return Err(anyhow!("expected {name} to be a regular file"));
+        };
+        let mut buf = vec![];
+        payload
+            .read_to_end(&mut buf)
+            .await
+            .with_context(|| format!("failed to read {name}"))?;
+
+        let dest_path = dest_dir.join(&name);
+        std::fs::write(&dest_path, &buf)?;
+
+        println!("prepared {name} for release");
+
+        if build_suffix == release.install_only_suffix
+            || build_suffix == release.freethreaded_install_only_suffix
+        {
+            install_paths.push(dest_path);
+        }
+    }
+
+    Ok(install_paths)
 }
 
 enum UploadSource {
@@ -324,74 +406,8 @@ pub async fn command_fetch_release_distributions(args: &ArgMatches) -> Result<()
 
     while let Some(res) = buffered.next().await {
         let data = res?;
-
-        let mut za = ZipArchive::new(std::io::Cursor::new(data))?;
-        for i in 0..za.len() {
-            let mut zf = za.by_index(i)?;
-
-            let name = zf.name()?.into_owned();
-
-            let parts = name.split('-').collect::<Vec<_>>();
-
-            if parts[0] != "cpython" {
-                println!("ignoring {name} not a cpython artifact");
-                continue;
-            };
-
-            let python_version = pep440_rs::Version::from_str(parts[1])?;
-            if !release_version_range.contains(&python_version) {
-                println!("{name} not in release version range {release_version_range}");
-                continue;
-            }
-
-            // Iterate over `RELEASE_TRIPLES` in reverse-order to ensure that if any triple is a
-            // substring of another, the longest match is used.
-            let Some((triple, release)) =
-                RELEASE_TRIPLES.iter().rev().find_map(|(triple, release)| {
-                    if name.contains(triple) {
-                        Some((triple, release))
-                    } else {
-                        None
-                    }
-                })
-            else {
-                println!("ignoring {name} does not match any registered release triples");
-                continue;
-            };
-
-            let stripped_name = if let Some(s) = name.strip_suffix(".tar.zst") {
-                s
-            } else {
-                println!("ignoring {name} not a .tar.zst artifact");
-                continue;
-            };
-
-            let stripped_name = &stripped_name[0..stripped_name.len() - "-YYYYMMDDTHHMM".len()];
-
-            let triple_start = stripped_name
-                .find(triple)
-                .expect("validated triple presence above");
-
-            let build_suffix = &stripped_name[triple_start + triple.len() + 1..];
-
-            if !release.suffixes(None).any(|suffix| build_suffix == suffix) {
-                println!("ignoring {name} not a release artifact for triple");
-                continue;
-            }
-
-            let dest_path = dest_dir.join(&name);
-            let mut buf = vec![];
-            zf.read_to_end(&mut buf)?;
-            std::fs::write(&dest_path, &buf)?;
-
-            println!("prepared {name} for release");
-
-            if build_suffix == release.install_only_suffix {
-                install_paths.push(dest_path);
-            } else if build_suffix == release.freethreaded_install_only_suffix {
-                install_paths.push(dest_path);
-            }
-        }
+        install_paths
+            .extend(extract_release_artifact(&data, dest_dir, &release_version_range).await?);
     }
 
     let llvm_dir = bootstrap_llvm().await?;
@@ -605,4 +621,63 @@ pub async fn command_upload_release_distributions(args: &ArgMatches) -> Result<(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    // Written with Python's zipfile to a non-seekable stream so each member has
+    // a data descriptor. All members except the deflated debug build are stored.
+    const ARTIFACT: &[u8] = include_bytes!("../tests/fixtures/actions-artifact.zip");
+    const PGO: &str = "cpython-3.11.18-i686-pc-windows-msvc-pgo-20261202T1615.tar.zst";
+    const DEBUG: &str = "cpython-3.14.0-x86_64-unknown-linux-gnu-debug-20261202T1615.tar.zst";
+    const FREETHREADED: &str =
+        "cpython-3.13.0-aarch64-apple-darwin-freethreaded+pgo+lto-20261202T1615.tar.zst";
+
+    fn corrupt_payload(payload: &[u8]) -> Vec<u8> {
+        let mut data = ARTIFACT.to_vec();
+        let offset = data
+            .windows(payload.len())
+            .position(|w| w == payload)
+            .unwrap();
+        data[offset] ^= 1;
+        data
+    }
+
+    fn extract(data: &[u8], dest_dir: &Path) -> Result<Vec<PathBuf>> {
+        futures::executor::block_on(extract_release_artifact(data, dest_dir, &">=3.11".parse()?))
+    }
+
+    #[test]
+    fn extracts_only_release_distributions() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let dest = dir.path();
+        let paths = extract(&corrupt_payload(b"ignored payload"), dest)?;
+
+        assert_eq!(paths, [dest.join(PGO), dest.join(FREETHREADED)]);
+        assert_eq!(dest.read_dir()?.count(), 3);
+        assert_eq!(std::fs::read(dest.join(PGO))?, b"pgo payload");
+        assert_eq!(std::fs::read(dest.join(DEBUG))?, b"debug payload");
+        assert_eq!(
+            std::fs::read(dest.join(FREETHREADED))?,
+            b"freethreaded payload"
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn checksum_failure_preserves_existing_distribution() -> Result<()> {
+        let dir = tempfile::tempdir()?;
+        let path = dir.path().join(PGO);
+        std::fs::write(&path, b"existing")?;
+
+        let error = extract(&corrupt_payload(b"pgo payload"), dir.path()).unwrap_err();
+        assert!(matches!(
+            error.downcast_ref(),
+            Some(zip_codec::DecodeError::Integrity { .. })
+        ));
+        assert_eq!(std::fs::read(path)?, b"existing");
+        Ok(())
+    }
 }

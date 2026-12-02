@@ -105,7 +105,7 @@ def resolve_github_token() -> str | None:
             text=True,
             timeout=10,
         )
-    except (OSError, subprocess.SubprocessError):
+    except OSError, subprocess.SubprocessError:
         return None
     return token.strip() or None
 
@@ -610,7 +610,7 @@ def update_openssl_disttest_version(
             continue
         try:
             current_value = ast.literal_eval(node.value)
-        except (SyntaxError, ValueError):
+        except SyntaxError, ValueError:
             continue
         if (
             isinstance(current_value, tuple)

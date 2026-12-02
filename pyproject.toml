@@ -13,7 +13,6 @@ dependencies = [
     "six>=1.17.0",
     "tomli>=2.2.1",
     "typing-extensions>=4.14.1",
-    "zstandard>=0.23.0",
 ]
 
 [build-system]

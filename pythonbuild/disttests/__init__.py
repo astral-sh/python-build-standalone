@@ -323,7 +323,7 @@ class TestPythonInterpreter(unittest.TestCase):
         "zstd is only available in 3.14+",
     )
     def test_zstd_multithreaded(self):
-        from compression import zstd  # type: ignore
+        from compression import zstd
 
         max_threads = zstd.CompressionParameter.nb_workers.bounds()[1]
         assert max_threads > 0, (

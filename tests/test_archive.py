@@ -4,18 +4,19 @@
 
 from __future__ import annotations
 
+import io
+import tarfile
 import tempfile
 import unittest
+from compression import zstd
 from pathlib import Path
 
-import zstandard
-
-from pythonbuild.utils import compress_python_archive
+from pythonbuild.utils import compress_python_archive, extract_python_archive
 
 
 class ArchiveCompressionTests(unittest.TestCase):
     def test_compression_profiles_round_trip(self) -> None:
-        contents = b"Python distribution archive\0" * 1024
+        contents = b"Python distribution archive\0" * 100000
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "python.tar"
@@ -25,8 +26,13 @@ class ArchiveCompressionTests(unittest.TestCase):
                     archive = compress_python_archive(
                         source, root, profile, compression=profile
                     )
+                    compressed = archive.read_bytes()
                     self.assertEqual(
-                        zstandard.ZstdDecompressor().decompress(archive.read_bytes()),
+                        zstd.get_frame_info(compressed).decompressed_size,
+                        len(contents),
+                    )
+                    self.assertEqual(
+                        zstd.decompress(compressed),
                         contents,
                     )
                     self.assertFalse(root.joinpath(f"{profile}.tar.zst.tmp").exists())
@@ -39,6 +45,20 @@ class ArchiveCompressionTests(unittest.TestCase):
             default = compress_python_archive(source, root, "default")
             small = compress_python_archive(source, root, "small", compression="small")
             self.assertEqual(default.read_bytes(), small.read_bytes())
+
+    def test_extract_python_archive(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "python.tar"
+            contents = b"distribution metadata"
+            with tarfile.open(source, "w") as tar:
+                entry = tarfile.TarInfo("python/metadata.txt")
+                entry.size = len(contents)
+                tar.addfile(entry, io.BytesIO(contents))
+
+            archive = compress_python_archive(source, root, "distribution")
+            extracted = extract_python_archive(archive, root / "output")
+            self.assertEqual((extracted / "metadata.txt").read_bytes(), contents)
 
 
 if __name__ == "__main__":

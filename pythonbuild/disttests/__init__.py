@@ -252,6 +252,28 @@ class TestPythonInterpreter(unittest.TestCase):
 
         conn.close()
 
+    def test_sqlite_reused_ctes(self):
+        import sqlite3
+
+        # Reusing each CTE twice expands the number of internal cursors while
+        # keeping the nesting shallow. SQLite 3.54.1 rejected this during
+        # preparation with "VIEWs and/or subqueries nested too deep".
+        depth = 9
+        ctes = ["c0(x) AS (VALUES(1))"]
+        for level in range(1, depth + 1):
+            previous = f"c{level - 1}"
+            ctes.append(
+                f"c{level}(x) AS (SELECT x FROM {previous} "
+                f"UNION ALL SELECT x FROM {previous})"
+            )
+        query = "WITH " + ",\n".join(ctes) + f"\nSELECT count(*) FROM c{depth}"
+
+        conn = sqlite3.connect(":memory:")
+        try:
+            self.assertEqual(conn.execute(query).fetchone()[0], 2**depth)
+        finally:
+            conn.close()
+
     def test_ssl(self):
         import ssl
 

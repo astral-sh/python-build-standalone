@@ -1331,6 +1331,12 @@ def build_cpython(
                 td / f"mpdecimal-{DOWNLOADS['mpdecimal']['version']}"
             )
 
+        # TODO(jjh): Remove when SQLite 3.54.2 or later includes the CTE correction.
+        apply_source_patch(
+            dependency_paths["sqlite3Dir"],
+            ROOT / "cpython-unix" / "patch-sqlite-3.54.1-cte.patch",
+        )
+
         # Delete the tk nmake helper, it's not needed and links msvc
         (
             tcltk_path

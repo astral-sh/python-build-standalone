@@ -1,0 +1,23 @@
+Backport SQLite's 3.54.x correction for spurious CTE nesting errors.
+https://github.com/sqlite/sqlite/commit/850ea24139366103c3ecd5133a7c8d57f5afd31a
+
+The autoconf amalgamation contains the same guard as src/select.c. Remove it
+while retaining the normal subquery nesting check.
+
+--- a/sqlite3.c
++++ b/sqlite3.c
+@@ -155447,14 +155447,6 @@ static int resolveFromTermToCte(
+     }
+ 
+ #if SQLITE_MAX_EXPR_DEPTH>0
+-    if( pParse->nTab>=db->aLimit[SQLITE_LIMIT_EXPR_DEPTH] ){
+-      /* Bug 2026-10-04T05:35:14Z: Prevent nested CTEs from generating
+-      ** an exponential number of cursors.  The error message here will
+-      ** be "Nested too deep", which isn't exactly correct, but it is
+-      ** sufficient, and we don't want to use extra code space for more
+-      ** detail on such an obscure error. */
+-      pParse->nNestSel = pParse->nTab;
+-    }
+     pParse->nNestSel++;
+     if( checkSubqueryNestingDepth(pParse) ) return 2;
+ #endif

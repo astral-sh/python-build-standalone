@@ -48,9 +48,14 @@ class TestPythonInterpreter(unittest.TestCase):
     @unittest.skipUnless(sys.platform in ("darwin", "linux"), "Unix extension linkage")
     def test_extension_linkage(self):
         self.assertIn("_io", sys.builtin_module_names)
-        self.assertIn("_curses", sys.builtin_module_names)
-        self.assertIn("_curses_panel", sys.builtin_module_names)
-        for name in ("math", "_ssl", "_sqlite3"):
+        for name in (
+            "math",
+            "_ssl",
+            "_sqlite3",
+            "_curses",
+            "_curses_panel",
+            "readline",
+        ):
             with self.subTest(module=name):
                 spec = importlib.import_module(name).__spec__
                 assert spec is not None

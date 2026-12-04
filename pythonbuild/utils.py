@@ -22,9 +22,9 @@ import time
 import urllib.error
 import urllib.request
 import zipfile
+from compression import zstd
 
 import astral_yaml
-import zstandard
 
 from .downloads import DOWNLOADS
 from .logging import log
@@ -525,12 +525,19 @@ def compress_python_archive(
     compression: str = "small",
 ) -> pathlib.Path:
     if compression == "fast":
-        params = zstandard.ZstdCompressionParameters.from_level(
-            3, window_log=27, enable_ldm=True
+        compressor = zstd.ZstdCompressor(
+            options={
+                zstd.CompressionParameter.compression_level: 3,
+                zstd.CompressionParameter.window_log: 27,
+                zstd.CompressionParameter.enable_long_distance_matching: 1,
+            }
         )
     elif compression == "small":
-        params = zstandard.ZstdCompressionParameters.from_level(
-            22, strategy=zstandard.STRATEGY_BTULTRA2
+        compressor = zstd.ZstdCompressor(
+            options={
+                zstd.CompressionParameter.compression_level: 22,
+                zstd.CompressionParameter.strategy: zstd.Strategy.btultra2,
+            }
         )
     else:
         raise ValueError(f"unknown archive compression profile: {compression}")
@@ -542,8 +549,10 @@ def compress_python_archive(
 
     try:
         with source_path.open("rb") as ifh, temp_path.open("wb") as ofh:
-            cctx = zstandard.ZstdCompressor(compression_params=params)
-            cctx.copy_stream(ifh, ofh, source_path.stat().st_size)
+            compressor.set_pledged_input_size(source_path.stat().st_size)
+            while chunk := ifh.read(1024 * 1024):
+                ofh.write(compressor.compress(chunk))
+            ofh.write(compressor.flush())
 
         temp_path.rename(dest_path)
     finally:
@@ -562,12 +571,9 @@ def extract_python_archive(
     Returns the path to the `python` directory, which is equivalent to
     `dest_dir / "python"`.
     """
-    with archive.open("rb") as fh:
-        dctx = zstandard.ZstdDecompressor()
-        with dctx.stream_reader(fh) as reader:
-            with tarfile.open(mode="r|", fileobj=reader) as tf:
-                dest_dir.mkdir(exist_ok=True, parents=True)
-                tf.extractall(dest_dir)
+    with tarfile.open(archive, mode="r|zst") as tf:
+        dest_dir.mkdir(exist_ok=True, parents=True)
+        tf.extractall(dest_dir)
 
     return dest_dir / "python"
 

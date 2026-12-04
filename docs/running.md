@@ -272,18 +272,13 @@ $ zstd -d path/to/distribution.tar.zstd
 $ tar -xvf path/to/distribution.tar
 ```
 
-If you want to extract the distribution with Python, use the
-`zstandard` Python package:
+To extract the distribution with Python (3.14+), use the following code.
 
 ```python
 import tarfile
-import zstandard
 
-with open("path/to/distribution.tar.zstd", "rb") as ifh:
-    dctx = zstandard.ZstdDecompressor()
-    with dctx.stream_reader(ifh) as reader:
-        with tarfile.open(mode="r|", fileobj=reader) as tf:
-            tf.extractall("path/to/output/directory")
+with tarfile.open("path/to/distribution.tar.zst", "r:zst") as tf:
+    tf.extractall("path/to/output/directory")
 ```
 
 ## Runtime Requirements

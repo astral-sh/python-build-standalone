@@ -301,6 +301,16 @@ if [ -n "${PYTHON_MEETS_MAXIMUM_VERSION_3_15}" ]; then
     patch -p1 -i "${ROOT}/patch-posixmodule-syscall-fallback.patch"
 fi
 
+# glibc added statx in glibc 2.28. Fallback to using a raw syscall.
+# Backport of https://github.com/python/cpython/pull/159043 for 3.15+
+if [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_15}" ]; then
+    if [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_16}" ]; then
+        patch -p1 -i "${ROOT}/patch-statx-syscall-3.16.patch"
+    else
+        patch -p1 -i "${ROOT}/patch-statx-syscall-3.15.patch"
+    fi
+fi
+
 # Most bits look at CFLAGS. But setup.py only looks at CPPFLAGS.
 # So we need to set both.
 CFLAGS="${EXTRA_TARGET_CFLAGS} -fPIC -I${TOOLS_PATH}/deps/include -I${TOOLS_PATH}/deps/include/ncursesw"

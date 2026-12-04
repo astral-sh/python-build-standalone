@@ -139,9 +139,15 @@ class TestPythonInterpreter(unittest.TestCase):
     @unittest.skipIf("TERM" not in os.environ, "TERM not set")
     def test_curses_interactive(self):
         import curses
+        import curses.panel
 
         curses.initscr()
-        curses.endwin()
+        try:
+            panel = curses.panel.new_panel(curses.newwin(1, 1))
+            self.assertIs(curses.panel.top_panel(), panel)
+            self.assertIs(curses.panel.bottom_panel(), panel)
+        finally:
+            curses.endwin()
 
     def test_hashlib(self):
         import hashlib

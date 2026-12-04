@@ -19,12 +19,13 @@ patch -p1 <<'EOF'
 diff --git a/src/tramp.c b/src/tramp.c
 --- a/src/tramp.c
 +++ b/src/tramp.c
-@@ -53,9 +53,3 @@
+@@ -53,10 +53,6 @@
  #include <tramp.h>
--#ifdef __linux__
+ #ifdef __linux__
 -#include <linux/limits.h>
 -#include <linux/types.h>
--#endif
+ #include <link.h>
+ #endif
 -#ifdef __CYGWIN__
  #include <limits.h>
 -#endif

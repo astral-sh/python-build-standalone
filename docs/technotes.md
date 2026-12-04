@@ -18,20 +18,19 @@ Debian snapshots selected for each target:
 The selected toolchain is used to build Python's dependencies (OpenSSL,
 ncurses, libedit, SQLite, etc.). Finally, Python itself is built.
 
-Python is built in such a way that extensions are statically linked
-against their dependencies. For example, instead of the `sqlite3` Python
-extension having a run-time dependency against `libsqlite3.so`, the
-SQLite symbols are statically inlined into the Python extension object
-file. Extension modules are statically linked into `python` rather than
-provided as shared extensions in the `lib-dynload` directory.
+On Linux and macOS, the default build installs most standard-library extension
+modules as shared libraries in `lib-dynload`. CPython keeps its bootstrap
+modules built in. Fully static builds link all enabled modules into the
+interpreter.
 
-`_dbm` and `_tkinter` are handled differently. On dynamically linked
-Linux builds, `_dbm` is provided as a shared extension with Berkeley DB
-statically linked. This allows the module to be easily removed when the
-Berkeley DB license is undesired (see the DBM section below). On macOS,
-`_dbm` instead uses the system NDBM implementation. `_tkinter` is
-also provided as a shared extension, with Tcl and Tk dynamically linked,
-on builds that support shared extensions.
+Shared extensions can still link their dependencies statically. For example,
+`_sqlite3` includes SQLite and can load without a system `libsqlite3`.
+
+On dynamically linked Linux builds, `_dbm` includes Berkeley DB. Users can
+remove the extension if they wish to avoid the Berkeley DB license (see the
+DBM section below). On macOS, `_dbm` uses the system NDBM implementation.
+On both platforms, `_tkinter` links dynamically to Tcl and Tk in builds that
+support shared extensions.
 
 From the built Python, we produce an archive containing the raw Python
 distribution (as if you had run `make install`) as well as other files

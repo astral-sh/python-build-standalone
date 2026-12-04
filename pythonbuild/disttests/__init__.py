@@ -580,9 +580,12 @@ assert errors == ["main thread is not in main loop"], errors
         "-linux-gnu" in os.environ["TARGET_TRIPLE"],
         "the statx syscall fallback is tested on Linux GNU targets",
     )
-    @unittest.skipIf(sys.version_info < (3, 15), "os.statx was added in Python 3.15")
     def test_os_statx(self):
         import errno
+
+        if sys.version_info < (3, 15):
+            self.skipTest("os.statx was added in Python 3.15")
+            return
 
         self.assertTrue(hasattr(os, "statx"))
         mask = os.STATX_INO | os.STATX_SIZE

@@ -59,7 +59,7 @@ sed "${sed_args[@]}" "s|/tools/host|${TOOLS_PATH}/host|g" "${TOOLS_PATH}/host/sh
 # We force linking of external static libraries by removing the shared
 # libraries. This is hacky. But we're building in a temporary container
 # and it gets the job done.
-find "${TOOLS_PATH}/deps" -name '*.so*' -a \! \( -name 'libtcl*.so*' -or -name 'libtk*.so*' \) -exec rm {} \;
+find "${TOOLS_PATH}/deps" -name '*.so*' -a \! \( -name 'libtcl*.so*' -or -name 'libtk*.so*' -or -name 'libncursesw.so*' \) -exec rm {} \;
 
 tar -xf "Python-${PYTHON_VERSION}.tar.xz"
 
@@ -141,6 +141,13 @@ fi
 # is set so native builds also use the host Python to freeze modules and
 # skip building _freeze_module and _bootstrap_python for that step.
 patch -p1 -i "${ROOT}/patch-always-build-python-for-freeze.patch"
+
+# Keep target extensions off the build interpreter's import path when host
+# and target share a SOABI (e.g. arm64 and x86_64 on macOS).
+# Backport https://github.com/python/cpython/pull/116294 (Python 3.13.1+).
+if [ -n "${PYTHON_MEETS_MAXIMUM_VERSION_3_12}" ]; then
+    patch -p1 -i "${ROOT}/patch-isolate-build-sysconfigdata.patch"
+fi
 
 # Add a make target to write the PYTHON_FOR_BUILD variable so we can
 # invoke the host Python on our own.
@@ -246,8 +253,7 @@ fi
 patch -p1 -i ${ROOT}/patch-cpython-redhat-cert-file.patch
 
 # Cherry-pick an upstream change in Python 3.15 to build _asyncio as
-# static (which we do anyway in our own fashion) and more importantly to
-# take this into account when finding the AsyncioDebug section.
+# static and take this into account when finding the AsyncioDebug section.
 if [ "${PYTHON_MAJMIN_VERSION}" = 3.14 ]; then
     patch -p1 -i "${ROOT}/patch-python-3.14-asyncio-static.patch"
 fi
@@ -392,9 +398,11 @@ if [ -n "${PYTHON_MEETS_MAXIMUM_VERSION_3_15}" ]; then
 fi
 
 if [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_12}" ]; then
-    # Build standard-library extensions as built-ins by default. Setup.local
-    # overrides only the extensions that must remain shared or disabled.
-    CONFIGURE_FLAGS="${CONFIGURE_FLAGS} MODULE_BUILDTYPE=static --enable-loadable-sqlite-extensions"
+    module_buildtype=shared
+    if [ -n "${CPYTHON_STATIC}" ]; then
+        module_buildtype=static
+    fi
+    CONFIGURE_FLAGS="${CONFIGURE_FLAGS} MODULE_BUILDTYPE=${module_buildtype} --enable-loadable-sqlite-extensions"
 fi
 
 if [[ "${PYTHON_MAJMIN_VERSION}" = "3.12" && "${PYBUILD_PLATFORM}" = macos* ]]; then
@@ -762,13 +770,27 @@ BOLT_COMMON_FLAGS="${BOLT_COMMON_FLAGS:-}" BOLT_APPLY_FLAGS="${BOLT_APPLY_FLAGS:
 # Supplement produced Makefile with our modifications.
 cat ../Makefile.extra >> Makefile
 
-if [[ "${PYBUILD_PLATFORM}" = macos* && -n "${PYTHON_MEETS_MINIMUM_VERSION_3_12}" ]]; then
-    # configure-derived MODLIBS uses plain -l flags. Hide symbols from bundled
-    # static dependency libraries in both libpython and the interpreter.
-    printf '\nMODLIBS := $(subst -l,-Xlinker -hidden-l,$(MODLIBS))\n' >> Makefile
+# In Python 3.11, both install targets write to lib-dynload. Finish
+# setup.py's chmod before oldsharedinstall replaces the same files.
+if [ -n "${PYTHON_MEETS_MAXIMUM_VERSION_3_11}" ]; then
+    printf '\noldsharedinstall: sharedinstall\n' >> Makefile
 fi
 
-make -j "${NUM_CPUS}"
+if [[ "${PYBUILD_PLATFORM}" = macos* && -n "${PYTHON_MEETS_MINIMUM_VERSION_3_12}" ]]; then
+    # Hide symbols from bundled archives whether they are linked into
+    # libpython (MODLIBS) or a shared extension (MODULE_<name>_LDFLAGS).
+    for var in MODLIBS $(sed -En 's/^(MODULE_[A-Z0-9_]+_LDFLAGS)=.*/\1/p' Makefile); do
+        printf '\n%s := $(patsubst -l%%,-Xlinker -hidden-l%%,$(%s))\n' "$var" "$var" >> Makefile
+    done
+fi
+
+make_args=()
+if [[ "${PYBUILD_PLATFORM}" = linux* && -z "${CPYTHON_STATIC}" ]]; then
+    # Let the build-tree interpreter find bundled ncurses and Tcl/Tk
+    # before the installed extensions receive their relative RPATHs.
+    make_args+=("RUNSHARED=LD_LIBRARY_PATH=${PWD}:${TOOLS_PATH}/deps/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}")
+fi
+make -j "${NUM_CPUS}" "${make_args[@]}"
 make -j "${NUM_CPUS}" sharedinstall DESTDIR="${ROOT}/out/python"
 make -j "${NUM_CPUS}" install DESTDIR="${ROOT}/out/python"
 
@@ -942,9 +964,9 @@ if [ "${PYBUILD_SHARED}" = "1" ]; then
             fi
         fi
 
-        # Let _tkinter locate bundled Tcl/Tk libraries independently of the
-        # interpreter.
-        for module in "${ROOT}"/out/python/install/lib/python*/lib-dynload/_tkinter*.so; do
+        # Locate bundled ncurses and Tcl/Tk even when Python is embedded.
+        cp -L "${TOOLS_PATH}/deps/lib/libncursesw.so.6" "${ROOT}/out/python/install/lib/"
+        for module in "${ROOT}"/out/python/install/lib/python*/lib-dynload/{_curses*,readline*,_tkinter*}.so; do
             patchelf --force-rpath --set-rpath "\$ORIGIN/../.." "$module"
         done
     fi
@@ -1216,7 +1238,7 @@ cat "${ROOT}/metadata.json"
 
 if [[ "${PYBUILD_PLATFORM}" = linux* && "${CC}" != "musl-clang" && -z "${CPYTHON_STATIC}" ]]; then
     # GNU and LLVM objdump use different columns for symbol versions.
-    objdump -T "${LIBPYTHON_SHARED_LIBRARY}" | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)*' | sort -V | tail -n 1 | cut -d_ -f2 > "${ROOT}/glibc_version.txt"
+    objdump -T "${LIBPYTHON_SHARED_LIBRARY}" "${ROOT}/out/python/install/lib/libncursesw.so.6" "${ROOT}"/out/python/install/lib/python*/lib-dynload/*.so | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)*' | sort -V | tail -n 1 | cut -d_ -f2 > "${ROOT}/glibc_version.txt"
     cat "${ROOT}/glibc_version.txt"
 fi
 
@@ -1406,7 +1428,7 @@ if [ -d "${TOOLS_PATH}/deps/lib/tcl9" ]; then
 
     (
         shopt -s nullglob
-        dylibs=(${TOOLS_PATH}/deps/lib/lib*.dylib ${TOOLS_PATH}/deps/lib/lib*.so)
+        dylibs=(${TOOLS_PATH}/deps/lib/lib*.dylib ${TOOLS_PATH}/deps/lib/libtcl*.so ${TOOLS_PATH}/deps/lib/libtk*.so)
         if [ "${#dylibs[@]}" -gt 0 ]; then
             cp -av "${dylibs[@]}" "${ROOT}/out/python/install/lib/"
         fi

@@ -323,9 +323,14 @@ static ELF_ALLOWED_LIBRARIES_BY_TRIPLE: Lazy<HashMap<&'static str, Vec<&'static 
         .collect()
     });
 
+const NCURSESW_SONAME: &str = "libncursesw.so.6";
+
 static ELF_ALLOWED_LIBRARIES_BY_MODULE: Lazy<HashMap<&'static str, Vec<&'static str>>> =
     Lazy::new(|| {
         [
+            ("_curses", vec![NCURSESW_SONAME]),
+            ("_curses_panel", vec![NCURSESW_SONAME]),
+            ("readline", vec![NCURSESW_SONAME]),
             (
                 // libcrypt is provided by the system, but only on older distros.
                 "_crypt",
@@ -909,18 +914,15 @@ const GLOBAL_EXTENSIONS_WINDOWS_PRE_3_13: &[&str] = &["_msi"];
 /// Extension modules not present in Windows static builds.
 const GLOBAL_EXTENSIONS_WINDOWS_NO_STATIC: &[&str] = &["_testinternalcapi", "_tkinter"];
 
-/// Extension modules that should be built as shared libraries.
-const SHARED_LIBRARY_EXTENSIONS: &[&str] = &[
+/// Python 3.10 does not record MODSHARED_NAMES in sysconfig.
+const SHARED_LIBRARY_EXTENSIONS_310: &[&str] = &[
     "_crypt",
     "_ctypes_test",
     "_dbm",
     "_testbuffer",
     "_testcapi",
-    "_testexternalinspection",
     "_testimportmultiple",
-    "_testlimitedcapi",
     "_testmultiphase",
-    "_testsinglephase",
     "_tkinter",
 ];
 
@@ -1013,6 +1015,7 @@ fn validate_elf<Elf: FileHeader<Endian = Endianness>>(
     let mut has_fortify_symbol = false;
 
     let mut system_links = BTreeSet::new();
+    let mut bundled_links = BTreeSet::new();
     for link in &json.build_info.core.links {
         if link.system.unwrap_or_default() {
             system_links.insert(link.name.as_str());
@@ -1021,6 +1024,9 @@ fn validate_elf<Elf: FileHeader<Endian = Endianness>>(
     for extension in json.build_info.extensions.values() {
         for variant in extension {
             for link in &variant.links {
+                if let Some(path) = &link.path_dynamic {
+                    bundled_links.insert(path.as_str());
+                }
                 if link.system.unwrap_or_default() {
                     system_links.insert(link.name.as_str());
                 }
@@ -1141,7 +1147,9 @@ fn validate_elf<Elf: FileHeader<Endian = Endianness>>(
                         && !lib.starts_with("libc.so")
                         && !lib.starts_with("libgcc_s.so");
 
-                    if requires_annotation {
+                    if requires_annotation
+                        && !bundled_links.contains(format!("install/lib/{lib}").as_str())
+                    {
                         if lib.starts_with("lib") {
                             if let Some(index) = lib.rfind(".so") {
                                 let lib_name = &lib[3..index];
@@ -1255,6 +1263,8 @@ fn validate_elf<Elf: FileHeader<Endian = Endianness>>(
                     // Non-local symbols belonging to dependencies should have hidden visibility
                     // to prevent them from being exported.
                     if DEPENDENCY_PACKAGE_SYMBOLS.contains(&name.as_ref())
+                        && !(name == "winstr"
+                            && path == Path::new("python/install/lib").join(NCURSESW_SONAME))
                         && matches!(symbol.st_bind(), STB_GLOBAL | STB_WEAK)
                         && symbol.st_shndx(endian) != SHN_UNDEF
                         && symbol.st_visibility() != STV_HIDDEN
@@ -2324,7 +2334,19 @@ fn validate_distribution(
     }
 
     // Validate extension module metadata.
-    for (name, variants) in json.as_ref().unwrap().build_info.extensions.iter() {
+    let json = json.as_ref().unwrap();
+    let posix_shared_modules: BTreeSet<&str> = if triple.contains("windows") || is_static {
+        BTreeSet::new()
+    } else if python_major_minor == "3.10" {
+        SHARED_LIBRARY_EXTENSIONS_310.iter().copied().collect()
+    } else {
+        json.python_config_vars
+            .get("MODSHARED_NAMES")
+            .context("missing MODSHARED_NAMES in sysconfig")?
+            .split_whitespace()
+            .collect()
+    };
+    for (name, variants) in json.build_info.extensions.iter() {
         for ext in variants {
             for path in ext.license_paths.iter().flatten() {
                 check_license_path(
@@ -2334,7 +2356,11 @@ fn validate_distribution(
                 );
             }
 
-            if let Some(shared) = &ext.shared_lib {
+            let dependencies = ext
+                .links
+                .iter()
+                .filter_map(|link| link.path_dynamic.as_ref());
+            for shared in ext.shared_lib.iter().chain(dependencies) {
                 if !seen_paths.contains(&PathBuf::from("python").join(shared)) {
                     context.errors.push(format!(
                         "extension module {name} references missing shared library path {shared}"
@@ -2342,20 +2368,9 @@ fn validate_distribution(
                 }
             }
 
-            #[allow(clippy::if_same_then_else)]
-            // Static builds never have shared library extension modules.
-            let want_shared = if is_static {
-                false
-            // Extension modules in libpython core are never shared libraries.
-            } else if ext.in_core {
-                false
-            // All remaining extensions are shared on Windows.
-            } else if triple.contains("windows") {
-                true
-            // On POSIX platforms we maintain a list.
-            } else {
-                SHARED_LIBRARY_EXTENSIONS.contains(&name.as_str())
-            };
+            let want_shared = !is_static
+                && !ext.in_core
+                && (triple.contains("windows") || posix_shared_modules.contains(name.as_str()));
 
             if want_shared && ext.shared_lib.is_none() {
                 context.errors.push(format!(
@@ -2415,7 +2430,7 @@ fn validate_distribution(
     // on macOS.
     if triple.contains("-apple-darwin") {
         if let Some(sdks) = macos_sdks {
-            if let Some(value) = json.as_ref().unwrap().apple_sdk_deployment_target.as_ref() {
+            if let Some(value) = json.apple_sdk_deployment_target.as_ref() {
                 let target_minimum_sdk = semver::Version::parse(&format!("{value}.0"))?;
 
                 sdks.validate_context(&mut context, target_minimum_sdk, triple)?;
@@ -2429,7 +2444,7 @@ fn validate_distribution(
     }
 
     // Ensure all referenced object paths are in the archive.
-    for object_path in json.as_ref().unwrap().all_object_paths() {
+    for object_path in json.all_object_paths() {
         let wanted_path = PathBuf::from("python").join(object_path);
 
         if !seen_paths.contains(&wanted_path) {

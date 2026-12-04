@@ -3,6 +3,7 @@
 // file, You can obtain one at https://mozilla.org/MPL/2.0/.
 
 use anyhow::{Context, ensure};
+use digest_io::IoWrapper;
 use futures::StreamExt;
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
@@ -875,9 +876,9 @@ fn verify_llvm_archive(mut file: std::fs::File, download: &Download) -> Result<s
         download.size
     );
 
-    let mut hasher = Sha256::new();
+    let mut hasher = IoWrapper(Sha256::new());
     std::io::copy(&mut file, &mut hasher)?;
-    let sha256 = hex::encode(hasher.finalize());
+    let sha256 = hex::encode(hasher.0.finalize());
     ensure!(
         sha256 == download.sha256,
         "LLVM archive SHA-256 mismatch: expected {}, got {sha256}",

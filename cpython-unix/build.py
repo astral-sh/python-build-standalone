@@ -9,12 +9,13 @@ import os
 import pathlib
 import platform
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+from compression import zstd
 
 import docker
-import zstandard
 
 from pythonbuild.buildenv import build_environment
 from pythonbuild.cpython import (
@@ -321,17 +322,10 @@ def simple_build(
 def materialize_clang(host_platform: str, target_triple: str):
     entry = clang_toolchain(host_platform, target_triple)
     tar_zst = download_entry(entry, DOWNLOADS_PATH)
-    local_filename = "%s-%s-%s.tar" % (
-        entry,
-        DOWNLOADS[entry]["version"],
-        host_platform,
-    )
 
-    dctx = zstandard.ZstdDecompressor()
-
-    with open(tar_zst, "rb") as ifh:
-        with open(BUILD / local_filename, "wb") as ofh:
-            dctx.copy_stream(ifh, ofh)
+    with zstd.open(tar_zst, "rb") as source:
+        with toolchain_archive_path(entry, host_platform).open("wb") as destination:
+            shutil.copyfileobj(source, destination)
 
 
 def build_musl(client, image, host_platform: str, target_triple: str, build_options):

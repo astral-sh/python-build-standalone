@@ -40,7 +40,7 @@ jobs:
           version: latest-known
           require-checksums: true
           enable-cache: false
-          python-version: "3.12"
+          python-version: "3.14"
 
       - name: Build docs
         run: uv run --only-group docs mkdocs build --strict --site-dir site/python-build-standalone

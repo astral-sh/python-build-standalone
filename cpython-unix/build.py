@@ -1201,7 +1201,9 @@ def main():
             "zlib",
             "zstd",
         ):
-            tools_path = "host" if action in ("gperf", "m4", "patchelf", "pkgconf") else "deps"
+            tools_path = (
+                "host" if action in ("gperf", "m4", "patchelf", "pkgconf") else "deps"
+            )
             extra_archives = {
                 "tcl": {"zlib"},
             }.get(action)
@@ -1251,7 +1253,9 @@ def main():
                 build_options=build_options,
                 dest_archive=dest_archive,
                 extra_archives=dependencies[action],
-                python_host_version=python_host_version if action == "fontconfig" else None,
+                python_host_version=python_host_version
+                if action == "fontconfig"
+                else None,
             )
 
         elif action == "libX11":

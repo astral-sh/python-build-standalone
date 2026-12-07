@@ -21,6 +21,7 @@ module-name = "pythonbuild"
 module-root = ""
 
 [dependency-groups]
+signing-smoke = ["cffi==2.1.1"]
 check = [
     "ruff>=0.15.7",
     "ty>=0.0.84",

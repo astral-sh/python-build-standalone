@@ -10,6 +10,7 @@ on:
       - uv.lock
       - scripts/cpython-entitlements.plist
       - scripts/check-windows-signing-inputs.ps1
+      - tests/test_release_signing.py
   workflow_dispatch:
     inputs:
       tag:
@@ -80,6 +81,8 @@ jobs:
           version: "0.13.10"
           checksum: ${{ matrix.uv-checksum }}
           enable-cache: false
+      - name: Test archive adapter
+        run: uv run --no-project --python 3.13 python -m unittest tests/test_release_signing.py
       - &download-release
         name: Download and verify published archive
         env:

@@ -24,6 +24,20 @@ CFLAGS="${EXTRA_TARGET_CFLAGS} -fPIC"
 LDFLAGS="${EXTRA_TARGET_LDFLAGS}"
 
 if [[ "${PYBUILD_PLATFORM}" = macos* ]]; then
+    # Tk's pkg-config template lists X11 as a private dependency even for Aqua.
+    patch -p1 <<'EOF'
+diff --git a/tk.pc.in b/tk.pc.in
+--- a/tk.pc.in
++++ b/tk.pc.in
+@@ -10,7 +10,6 @@ Description: Tk is a cross-platform graphical user interface toolkit, the stand
+ URL: https://www.tcl-lang.org/
+ Version: @TK_VERSION@@TK_PATCH_LEVEL@
+ Requires: tcl >= 9.0
+-Requires.private: x11 @XFT_DEPS@
+ Libs: -L${libdir} @TK_LIB_FLAG@ @TK_STUB_LIB_FLAG@
+ Libs.private: @XFT_LIBS@ @XLIBSW@
+ Cflags: -I${includedir}
+EOF
     CFLAGS="${CFLAGS} -I${TOOLS_PATH}/deps/include -Wno-availability"
     CFLAGS="${CFLAGS} -Wno-deprecated-declarations -Wno-unknown-attributes -Wno-typedef-redefinition"
     # Clang 23 emits Objective-C class selector stubs that ld64.lld cannot link.
@@ -38,22 +52,6 @@ if [[ "${PYBUILD_PLATFORM}" = macos* ]]; then
 else
     LDFLAGS="${LDFLAGS} -Wl,--exclude-libs,ALL"
     EXTRA_CONFIGURE_FLAGS="--x-includes=${TOOLS_PATH}/deps/include --x-libraries=${TOOLS_PATH}/deps/lib"
-
-    # Tk's pkg-config metadata omits its private X11 dependency. Add it so
-    # pkg-config --static also resolves X11's xcb and Xau dependencies.
-    patch -p1 <<'EOF'
-diff --git a/tk.pc.in b/tk.pc.in
---- a/tk.pc.in
-+++ b/tk.pc.in
-@@ -10,6 +10,7 @@ Description: Tk is a cross-platform graphical user interface toolkit, the stand
- URL: https://www.tcl-lang.org/
- Version: @TK_VERSION@@TK_PATCH_LEVEL@
- Requires: tcl >= 9.0
-+Requires.private: x11
- Libs: -L${libdir} @TK_LIB_FLAG@ @TK_STUB_LIB_FLAG@
- Libs.private: @XFT_LIBS@ @XLIBSW@
- Cflags: -I${includedir}
-EOF
 fi
 
 CFLAGS="${CFLAGS}" CPPFLAGS="${CFLAGS}" LDFLAGS="${LDFLAGS}" ./configure \

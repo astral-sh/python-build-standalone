@@ -18,6 +18,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import struct
 import tarfile
 from dataclasses import dataclass
@@ -132,6 +133,16 @@ def native_members(members: list[Member], system: str) -> dict[str, bytes]:
     return binaries
 
 
+def python_executables(binaries: dict[str, bytes]) -> list[str]:
+    """Only the interpreter hosts Python extensions and needs entitlements."""
+    return sorted(
+        name
+        for name, data in binaries.items()
+        if re.fullmatch(r"python/bin/python3(?:\.\d+)?t?d?", name)
+        and macho_filetypes(data) == {2}
+    )
+
+
 def prepare(
     archive: Path, system: str, output: Path, suppliers: Path | None = None
 ) -> None:
@@ -154,12 +165,9 @@ def prepare(
                         f"Expected a regular supplier DLL: {member.info.name}"
                     )
                 (suppliers / Path(member.info.name).name).write_bytes(member.data)
-    executables = sorted(
-        name for name, data in binaries.items() if 2 in macho_filetypes(data)
-    )
     if github_output := os.environ.get("GITHUB_OUTPUT"):
         with Path(github_output).open("a", encoding="utf-8") as file:
-            file.write(f"executables={json.dumps(executables)}\n")
+            file.write(f"executables={json.dumps(python_executables(binaries))}\n")
     print(f"Prepared {len(binaries)} {system} binaries from {archive.name}")
 
 

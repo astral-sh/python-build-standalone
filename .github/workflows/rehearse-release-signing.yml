@@ -7,6 +7,7 @@ on:
       - scripts/rehearse-release-signing.py*
       - scripts/smoke-test-signed-python.py
       - scripts/cpython-entitlements.plist
+      - scripts/check-windows-signing-inputs.ps1
   workflow_dispatch:
     inputs:
       tag:
@@ -88,8 +89,13 @@ jobs:
           gh release verify-asset -- "$RELEASE_TAG" "original/$archive"
       - name: Reassemble without signing
         run: |
-          uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET"
+          uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" --suppliers suppliers
           uv run --locked scripts/rehearse-release-signing.py assemble "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" assembled
+      - &check-publishers
+        name: Check Windows publishers before signing
+        if: matrix.system == 'windows'
+        shell: pwsh
+        run: ./scripts/check-windows-signing-inputs.ps1 -Unsigned "unsigned/$env:TARGET" -Suppliers suppliers
       - name: Exercise assembled Python
         run: |
           mkdir installed
@@ -131,7 +137,8 @@ jobs:
       - *download-release
       - name: Prepare native code
         id: prepare
-        run: uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET"
+        run: uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" --suppliers suppliers
+      - *check-publishers
       - name: Sign and notarize macOS binaries
         if: matrix.system == 'macos'
         uses: astral-sh/github-actions/sign-macos@8c3cdbd26db5b9ed8c75193802db22040888af8c # 2026.11.19.1

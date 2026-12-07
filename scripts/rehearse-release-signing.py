@@ -23,6 +23,8 @@ import tarfile
 from dataclasses import dataclass
 from pathlib import Path
 
+SUPPLIER_DLLS = {"python/vcruntime140.dll", "python/vcruntime140_1.dll"}
+
 
 @dataclass
 class Member:
@@ -112,6 +114,10 @@ def native_members(members: list[Member], system: str) -> dict[str, bytes]:
         for member in members
         if member.data is not None and is_native(member.data, system)
     }
+    if system == "windows":
+        # Keep the Microsoft signatures on the redistributable runtime.
+        for name in SUPPLIER_DLLS:
+            binaries.pop(name, None)
     if not binaries:
         raise ValueError("No native binaries found")
     if system == "windows" and any(
@@ -121,9 +127,12 @@ def native_members(members: list[Member], system: str) -> dict[str, bytes]:
     return binaries
 
 
-def prepare(archive: Path, system: str, output: Path) -> None:
+def prepare(
+    archive: Path, system: str, output: Path, suppliers: Path | None = None
+) -> None:
     """Extract only native code, retaining paths used by the shared signing actions."""
-    binaries = native_members(read_archive(archive), system)
+    members = read_archive(archive)
+    binaries = native_members(members, system)
     output.mkdir(parents=True)
     for name, data in binaries.items():
         path = output / name
@@ -131,6 +140,15 @@ def prepare(archive: Path, system: str, output: Path) -> None:
         with path.open("xb") as dest:
             dest.write(data)
         path.chmod(0o755)
+    if suppliers is not None and system == "windows":
+        suppliers.mkdir(parents=True)
+        for member in members:
+            if member.info.name in SUPPLIER_DLLS:
+                if member.data is None:
+                    raise ValueError(
+                        f"Expected a regular supplier DLL: {member.info.name}"
+                    )
+                (suppliers / Path(member.info.name).name).write_bytes(member.data)
     executables = sorted(
         name for name, data in binaries.items() if 2 in macho_filetypes(data)
     )
@@ -161,7 +179,7 @@ def replacements(
 
 
 def assemble(members: list[Member], binaries: dict[str, bytes], output: Path) -> None:
-    """Replace all native code and write a new archive with its checksum sidecar."""
+    """Replace selected native code and write a new archive with its checksum sidecar."""
     output.parent.mkdir(parents=True, exist_ok=True)
     with tarfile.open(output, "x:gz") as destination:
         for member in members:
@@ -220,12 +238,16 @@ def main() -> None:
         command = commands.add_parser(name)
         command.add_argument("system", choices=("macos", "windows"))
         command.add_argument("archive", type=Path)
-        if name != "prepare":
+        if name == "prepare":
+            command.add_argument(
+                "--suppliers", type=Path, help="Stage preserved DLLs for trust checks"
+            )
+        else:
             command.add_argument("signed", type=Path)
         command.add_argument("output_dir", type=Path)
     args = parser.parse_args()
     if args.command == "prepare":
-        prepare(args.archive, args.system, args.output_dir)
+        prepare(args.archive, args.system, args.output_dir, args.suppliers)
         return
 
     members = read_archive(args.archive)

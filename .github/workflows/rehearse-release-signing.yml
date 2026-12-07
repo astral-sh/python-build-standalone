@@ -102,6 +102,10 @@ jobs:
       github.ref == 'refs/heads/main'
     runs-on: ${{ matrix.signer }}
     environment: release
+    outputs:
+      aarch64-apple-darwin: ${{ steps.result.outputs.aarch64-apple-darwin }}
+      x86_64-apple-darwin: ${{ steps.result.outputs.x86_64-apple-darwin }}
+      x86_64-pc-windows-msvc: ${{ steps.result.outputs.x86_64-pc-windows-msvc }}
     permissions:
       contents: read
       id-token: write
@@ -161,13 +165,18 @@ jobs:
       - name: Reassemble signed archive
         run: uv run --locked scripts/rehearse-release-signing.py assemble "$SYSTEM" original/*.tar.gz "signed/$TARGET" assembled
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        id: upload
         with:
-          name: signed-rehearsal-${{ matrix.target }}
+          name: signed-rehearsal-${{ matrix.target }}-${{ github.run_attempt }}
           path: |
+            original/
             assembled/
             signed/
           if-no-files-found: error
-          overwrite: true
+      - id: result
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+        run: echo "$TARGET=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
 
   verify:
     name: Verify signed archive / ${{ matrix.target }}
@@ -191,10 +200,11 @@ jobs:
           version: latest-known
           require-checksums: true
           enable-cache: false
-      - *download-release
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: signed-rehearsal-${{ matrix.target }}
+          # An empty selector would download every artifact in the run.
+          artifact-ids: ${{ needs.sign.outputs[matrix.target] || 'missing' }}
+          merge-multiple: true
       - name: Check complete archive contents
         run: |
           uv run --locked scripts/rehearse-release-signing.py check "$SYSTEM" original/*.tar.gz "signed/$TARGET" assembled

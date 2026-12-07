@@ -342,10 +342,10 @@
         "version": "5.38.2.2"
     },
     "tcl": {
-        "url": "https://prdownloads.sourceforge.net/tcl/tcl9.0.4-src.tar.gz",
-        "size": 11866337,
-        "sha256": "d0aed49230bc02a65c1e0229e65f34590a4b037ec40d546f32573b467f7551ea",
-        "version": "9.0.4",
+        "url": "https://prdownloads.sourceforge.net/tcl/tcl9.0.5-src.tar.gz",
+        "size": 12007306,
+        "sha256": "30976086a2aa577dca715736085d089ba32b4171f4fdac1798e115cf1b4e678d",
+        "version": "9.0.5",
         "library_names": [
             "tcl9.0"
         ],
@@ -365,10 +365,10 @@
         "license_file": "LICENSE.tix.txt"
     },
     "tk": {
-        "url": "https://prdownloads.sourceforge.net/tcl/tk9.0.4-src.tar.gz",
-        "size": 4613019,
-        "sha256": "d7a146d2917eb8b5cc95276dbf0e3d03c7464d2b19c1675357857c989301dbb4",
-        "version": "9.0.4",
+        "url": "https://prdownloads.sourceforge.net/tcl/tk9.0.5-src.tar.gz",
+        "size": 4706815,
+        "sha256": "89034276e316d4b0df9c94f3e7437e574d574751fc74880fc8bf0fffed69c629",
+        "version": "9.0.5",
         "library_names": [
             "tk9.0"
         ],

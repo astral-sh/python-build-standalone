@@ -256,6 +256,11 @@ TK_DEPENDS = \
     $(HERE)/build-tk.sh \
     $(OUTDIR)/tcl-$(TCL_VERSION)-$(PACKAGE_SUFFIX).tar \
     $(if $(NEED_LIBX11),$(OUTDIR)/libX11-$(LIBX11_VERSION)-$(PACKAGE_SUFFIX).tar) \
+    $(if $(NEED_LIBX11),$(OUTDIR)/libXft-$(LIBXFT_VERSION)-$(PACKAGE_SUFFIX).tar) \
+    $(if $(NEED_LIBX11),$(OUTDIR)/libXrender-$(LIBXRENDER_VERSION)-$(PACKAGE_SUFFIX).tar) \
+    $(if $(NEED_LIBX11),$(OUTDIR)/fontconfig-$(FONTCONFIG_VERSION)-$(PACKAGE_SUFFIX).tar) \
+    $(if $(NEED_LIBX11),$(OUTDIR)/freetype-$(FREETYPE_VERSION)-$(PACKAGE_SUFFIX).tar) \
+    $(if $(NEED_LIBX11),$(OUTDIR)/expat-$(EXPAT_VERSION)-$(PACKAGE_SUFFIX).tar) \
     $(NULL)
 
 $(OUTDIR)/tk-$(TK_VERSION)-$(PACKAGE_SUFFIX).tar: $(TK_DEPENDS)

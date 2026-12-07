@@ -20,6 +20,21 @@ tar -xf "tk${TK_VERSION}-src.tar.gz"
 
 pushd tk*/unix
 
+# configure invokes pkg-config directly even if PKG_CONFIG is set.
+# Patch to honor PKG_CONFIG so static dependency information is available.
+# This has been fixed upstream but is not yet included in a release:
+# https://core.tcl-lang.org/tk/tktview/acb3684f666f00e60b2ec58a6c34ef9957209c0d
+# TODO(jjh) check if this is needed in 9.0.6+/9.1.1+
+patch -p1 <<'EOF'
+--- a/configure
++++ b/configure
+@@ -8610,2 +8610,2 @@
+-	    XFT_CFLAGS=`pkg-config --cflags xft fontconfig 2>/dev/null` || found_xft="no"
+-	    XFT_LIBS=`pkg-config --libs xft fontconfig 2>/dev/null` || found_xft="no"
++	    XFT_CFLAGS=`${PKG_CONFIG:-pkg-config} --cflags xft fontconfig 2>/dev/null` || found_xft="no"
++	    XFT_LIBS=`${PKG_CONFIG:-pkg-config} --libs xft fontconfig 2>/dev/null` || found_xft="no"
+EOF
+
 CFLAGS="${EXTRA_TARGET_CFLAGS} -fPIC"
 LDFLAGS="${EXTRA_TARGET_LDFLAGS}"
 
@@ -51,7 +66,10 @@ EOF
     EXTRA_CONFIGURE_FLAGS="--enable-aqua=yes --without-x"
 else
     LDFLAGS="${LDFLAGS} -Wl,--exclude-libs,ALL"
-    EXTRA_CONFIGURE_FLAGS="--x-includes=${TOOLS_PATH}/deps/include --x-libraries=${TOOLS_PATH}/deps/lib"
+    export PKG_CONFIG_LIBDIR="${PKG_CONFIG_PATH}"
+    export PKG_CONFIG="pkg-config --static"
+    $PKG_CONFIG --exists xft fontconfig xrender x11
+    EXTRA_CONFIGURE_FLAGS="--x-includes=${TOOLS_PATH}/deps/include --x-libraries=${TOOLS_PATH}/deps/lib --enable-xft"
 fi
 
 CFLAGS="${CFLAGS}" CPPFLAGS="${CFLAGS}" LDFLAGS="${LDFLAGS}" ./configure \
@@ -64,6 +82,11 @@ CFLAGS="${CFLAGS}" CPPFLAGS="${CFLAGS}" LDFLAGS="${LDFLAGS}" ./configure \
     --disable-zipfs \
     ${EXTRA_CONFIGURE_FLAGS}
 
+if [[ "${PYBUILD_PLATFORM}" != macos* ]]; then
+    # Tk can silently fall back to classic fonts when Xft is unavailable.
+    grep -q '^AC_FLAGS.*-DHAVE_LIBXFT=1' Makefile
+fi
+
 # Remove wish, since we don't need it.
 if [[ "${PYBUILD_PLATFORM}" = macos* ]]; then
     sed_args=(-i '' -e)
@@ -73,16 +96,7 @@ fi
 sed "${sed_args[@]}" 's/all: binaries libraries/all: libraries/' Makefile
 sed "${sed_args[@]}" 's/install-binaries: $(TK_STUB_LIB_FILE) $(TK_LIB_FILE) ${WISH_EXE}/install-binaries: $(TK_STUB_LIB_FILE) $(TK_LIB_FILE)/' Makefile
 
-# We are statically linking libX11, and static libraries do not carry
-# information about dependencies. pkg-config --static does, but Tcl/Tk's
-# build system apparently is too old for that. So we need to manually
-# inform the build process that libX11.a needs libxcb.a and libXau.a.
-# Note that the order is significant, for static libraries: X11 requires
-# xcb, which requires Xau.
 MAKE_VARS=(DYLIB_INSTALL_DIR=@rpath)
-if [[ "${PYBUILD_PLATFORM}" != macos* ]]; then
-    MAKE_VARS+=(X11_LIB_SWITCHES="-lX11 -lxcb -lXau")
-fi
 
 make -j "${NUM_CPUS}" "${MAKE_VARS[@]}"
 touch wish

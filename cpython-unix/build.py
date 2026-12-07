@@ -1318,6 +1318,11 @@ def main():
             extra_archives = {"tcl", "zlib"}
             if not host_platform.startswith("macos_"):
                 extra_archives |= {
+                    "expat",
+                    "fontconfig",
+                    "freetype",
+                    "libXft",
+                    "libXrender",
                     "libX11",
                     "libXau",
                     "libxcb",

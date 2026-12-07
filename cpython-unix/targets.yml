@@ -179,7 +179,11 @@ aarch64-unknown-linux-gnu:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - linux-uapi
@@ -250,7 +254,11 @@ armv7-unknown-linux-gnueabi:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - linux-uapi
@@ -318,7 +326,11 @@ armv7-unknown-linux-gnueabihf:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - linux-uapi
@@ -382,7 +394,11 @@ loongarch64-unknown-linux-gnu:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - linux-uapi
@@ -447,7 +463,11 @@ ppc64le-unknown-linux-gnu:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - linux-uapi
@@ -514,7 +534,11 @@ riscv64-unknown-linux-gnu:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - linux-uapi
@@ -580,7 +604,11 @@ s390x-unknown-linux-gnu:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - linux-uapi
@@ -704,7 +732,11 @@ x86_64-unknown-linux-gnu:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - linux-uapi
@@ -774,7 +806,11 @@ x86_64_v2-unknown-linux-gnu:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - linux-uapi
@@ -844,7 +880,11 @@ x86_64_v3-unknown-linux-gnu:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - linux-uapi
@@ -916,7 +956,11 @@ x86_64_v4-unknown-linux-gnu:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - linux-uapi
@@ -976,7 +1020,11 @@ x86_64-unknown-linux-musl:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - m4
@@ -1036,7 +1084,11 @@ x86_64_v2-unknown-linux-musl:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - m4
@@ -1096,7 +1148,11 @@ x86_64_v3-unknown-linux-musl:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - m4
@@ -1158,7 +1214,11 @@ x86_64_v4-unknown-linux-musl:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - m4
@@ -1218,7 +1278,11 @@ aarch64-unknown-linux-musl:
     - expat
     - libedit
     - libffi
+    - fontconfig
+    - freetype
     - libX11
+    - libXft
+    - libXrender
     - libXau
     - libxcb
     - m4

@@ -44,6 +44,14 @@ def read_archive(path: Path) -> list[Member]:
     names = set()
     with tarfile.open(path, "r:gz") as archive:
         for info in archive:
+            parts = info.name.split("/")
+            if (
+                parts[0] != "python"
+                or "\\" in info.name
+                or ":" in info.name
+                or any(not part or part.endswith((".", " ")) for part in parts)
+            ):
+                raise ValueError(f"Unsafe archive member: {info.name}")
             if info.name in names:
                 raise ValueError(f"Duplicate archive member: {info.name}")
             names.add(info.name)
@@ -120,7 +128,8 @@ def prepare(archive: Path, system: str, output: Path) -> None:
     for name, data in binaries.items():
         path = output / name
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(data)
+        with path.open("xb") as dest:
+            dest.write(data)
         path.chmod(0o755)
     executables = sorted(
         name for name, data in binaries.items() if 2 in macho_filetypes(data)

@@ -90,7 +90,7 @@ jobs:
       - name: Exercise assembled Python
         run: |
           mkdir installed
-          tar -xzf assembled/*.tar.gz -C installed
+          uv run --no-project --python 3.13 python -m tarfile -e assembled/*.tar.gz installed --filter data
           "installed/python/$PYTHON_BINARY" -I scripts/smoke-test-signed-python.py
 
   sign:
@@ -217,5 +217,5 @@ jobs:
       - name: Exercise signed Python
         run: |
           mkdir installed
-          tar -xzf assembled/*.tar.gz -C installed
+          uv run --no-project --python 3.13 python -m tarfile -e assembled/*.tar.gz installed --filter data
           "installed/python/$PYTHON_BINARY" -I scripts/smoke-test-signed-python.py

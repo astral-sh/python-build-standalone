@@ -5,6 +5,7 @@ import sqlite3
 import ssl
 import subprocess
 import sys
+import sysconfig
 import tempfile
 import tkinter
 import venv
@@ -25,6 +26,20 @@ def main() -> None:
         python = directory / (
             "Scripts/python.exe" if sys.platform == "win32" else "bin/python"
         )
+        if sys.platform == "win32":
+            templates = Path(venv.__file__).parent / "scripts" / "nt"
+            suffix = "t" if sysconfig.get_config_var("Py_GIL_DISABLED") else ""
+            for target, launcher in (
+                ("python.exe", f"venvlauncher{suffix}.exe"),
+                ("pythonw.exe", f"venvwlauncher{suffix}.exe"),
+            ):
+                template = templates / launcher
+                if not template.exists():  # Python < 3.13 uses the destination name.
+                    template = templates / target
+                if (python.parent / target).read_bytes() != template.read_bytes():
+                    raise ValueError(
+                        f"venv did not copy the verified launcher for {target}"
+                    )
         subprocess.run(
             [
                 python,
@@ -37,7 +52,9 @@ def main() -> None:
                 "https://pypi.org/simple",
                 "--no-cache-dir",
                 "--only-binary=:all:",
-                "cffi==2.1.1",
+                "--require-hashes",
+                "-r",
+                sys.argv[1],
             ],
             check=True,
         )

@@ -6,6 +6,8 @@ on:
       - .github/workflows/rehearse-release-signing.yml
       - scripts/rehearse-release-signing.py*
       - scripts/smoke-test-signed-python.py
+      - pyproject.toml
+      - uv.lock
       - scripts/cpython-entitlements.plist
       - scripts/check-windows-signing-inputs.ps1
   workflow_dispatch:
@@ -96,11 +98,13 @@ jobs:
         if: matrix.system == 'windows'
         shell: pwsh
         run: ./scripts/check-windows-signing-inputs.ps1 -Unsigned "unsigned/$env:TARGET" -Suppliers suppliers
-      - name: Exercise assembled Python
+      - &smoke-test
+        name: Exercise assembled Python
         run: |
           mkdir installed
           uv run --no-project --python 3.13 python -m tarfile -e assembled/*.tar.gz installed --filter data
-          "installed/python/$PYTHON_BINARY" -I scripts/smoke-test-signed-python.py
+          uv export --locked --only-group signing-smoke --output-file smoke-requirements.txt
+          "installed/python/$PYTHON_BINARY" -I scripts/smoke-test-signed-python.py smoke-requirements.txt
 
   sign:
     name: Sign and reassemble / ${{ matrix.target }}
@@ -224,8 +228,4 @@ jobs:
         with:
           signed-directory: signed/${{ matrix.target }}
           binaries-directory: packaged-binaries
-      - name: Exercise signed Python
-        run: |
-          mkdir installed
-          uv run --no-project --python 3.13 python -m tarfile -e assembled/*.tar.gz installed --filter data
-          "installed/python/$PYTHON_BINARY" -I scripts/smoke-test-signed-python.py
+      - *smoke-test

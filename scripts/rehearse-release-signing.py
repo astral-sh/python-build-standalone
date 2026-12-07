@@ -124,12 +124,29 @@ def native_members(members: list[Member], system: str) -> dict[str, bytes]:
         # pip appends script data to these templates when it builds launchers.
         for name in SUPPLIER_DLLS | PIP_LAUNCHER_TEMPLATES:
             binaries.pop(name, None)
-    if not binaries:
-        raise ValueError("No native binaries found")
-    if system == "windows" and any(
-        Path(name).suffix.lower() not in {".exe", ".dll", ".pyd"} for name in binaries
-    ):
-        raise ValueError("Found a PE image with an unsupported signing extension")
+        if any(
+            Path(name).suffix.lower() not in {".exe", ".dll", ".pyd"}
+            for name in binaries
+        ):
+            raise ValueError("Found a PE image with an unsupported signing extension")
+
+        required = {"python/python.exe", "python/pythonw.exe"}
+        prefix = "python/Lib/venv/scripts/nt/"
+        launchers = {
+            name.removeprefix(prefix) for name in binaries if name.startswith(prefix)
+        }
+        # Before 3.13 the templates had the same names as the installed launchers.
+        pairs = (
+            {"python.exe", "pythonw.exe"},
+            {"venvlauncher.exe", "venvwlauncher.exe"},
+            {"venvlaunchert.exe", "venvwlaunchert.exe"},
+        )
+        if not required <= binaries.keys() or not any(
+            pair <= launchers for pair in pairs
+        ):
+            raise ValueError("Missing Windows interpreter or venv launcher")
+    elif not python_executables(binaries):
+        raise ValueError("Missing macOS interpreter executable")
     return binaries
 
 

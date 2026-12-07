@@ -24,6 +24,10 @@ from dataclasses import dataclass
 from pathlib import Path
 
 SUPPLIER_DLLS = {"python/vcruntime140.dll", "python/vcruntime140_1.dll"}
+PIP_LAUNCHER_TEMPLATES = {
+    f"python/Lib/site-packages/pip/_vendor/distlib/{name}.exe"
+    for name in ("t32", "t64", "t64-arm", "w32", "w64", "w64-arm")
+}
 
 
 @dataclass
@@ -116,7 +120,8 @@ def native_members(members: list[Member], system: str) -> dict[str, bytes]:
     }
     if system == "windows":
         # Keep the Microsoft signatures on the redistributable runtime.
-        for name in SUPPLIER_DLLS:
+        # pip appends script data to these templates when it builds launchers.
+        for name in SUPPLIER_DLLS | PIP_LAUNCHER_TEMPLATES:
             binaries.pop(name, None)
     if not binaries:
         raise ValueError("No native binaries found")

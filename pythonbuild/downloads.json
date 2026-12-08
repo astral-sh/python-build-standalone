@@ -83,10 +83,10 @@
         "python_tag": "cp314"
     },
     "cpython-3.15": {
-        "url": "https://www.python.org/ftp/python/3.15.2/Python-3.15.2.tar.xz",
-        "size": 27960396,
-        "sha256": "8b5536d280142ecf6cdfe15d12a21ba1c65e300bbf7b28a8d0cdb849575797de",
-        "version": "3.15.2",
+        "url": "https://www.python.org/ftp/python/3.15.3/Python-3.15.3.tar.xz",
+        "size": 26246652,
+        "sha256": "56662f9aa410e0477977b21dcda5f81884e5e0083c915e7259d2f4ccde4fb1a8",
+        "version": "3.15.3",
         "licenses": [
             "Python-2.0",
             "CNRI-Python"

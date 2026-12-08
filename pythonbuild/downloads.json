@@ -71,10 +71,10 @@
         "python_tag": "cp313"
     },
     "cpython-3.14": {
-        "url": "https://www.python.org/ftp/python/3.14.10/Python-3.14.10.tar.xz",
-        "size": 24240392,
-        "sha256": "de414a57119abef52784d8993e341d53aed635fc2b05c2607d9f98a2c5b72032",
-        "version": "3.14.10",
+        "url": "https://www.python.org/ftp/python/3.14.11/Python-3.14.11.tar.xz",
+        "size": 24249692,
+        "sha256": "700b6544c39dab58dcde2d9358e77a3408995aa1bf9fa6eb51105432fe4e6335",
+        "version": "3.14.11",
         "licenses": [
             "Python-2.0",
             "CNRI-Python"

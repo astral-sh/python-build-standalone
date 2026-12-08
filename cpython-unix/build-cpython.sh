@@ -262,7 +262,9 @@ fi
 # There is not yet a flag in ./configure for this, sadly.
 if [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_16}" ]; then
     patch -p1 -i "${ROOT}/patch-python-relative-build-details-3.16.patch"
-elif [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_14}" ]; then
+elif [ "${PYTHON_MAJMIN_VERSION}" = "3.15" ]; then
+    patch -p1 -i "${ROOT}/patch-python-relative-build-details-3.15.patch"
+elif [ "${PYTHON_MAJMIN_VERSION}" = "3.14" ]; then
     patch -p1 -i "${ROOT}/patch-python-relative-build-details.patch"
 fi
 

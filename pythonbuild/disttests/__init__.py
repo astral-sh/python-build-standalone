@@ -576,6 +576,40 @@ assert errors == ["main thread is not in main loop"], errors
             dst.seek(0)
             self.assertEqual(dst.read(), data)
 
+    @unittest.skipUnless(
+        "-linux-gnu" in os.environ["TARGET_TRIPLE"],
+        "the statx syscall fallback is tested on Linux GNU targets",
+    )
+    def test_os_statx(self):
+        import errno
+
+        if sys.version_info < (3, 15):
+            self.skipTest("os.statx was added in Python 3.15")
+            return
+
+        self.assertTrue(hasattr(os, "statx"))
+        mask = os.STATX_INO | os.STATX_SIZE
+        with tempfile.NamedTemporaryFile() as f:
+            f.write(b"statx")
+            f.flush()
+            expected = os.fstat(f.fileno())
+
+            try:
+                results = (
+                    ("path", os.statx(f.name, mask)),
+                    ("fd", os.statx(f.fileno(), mask)),
+                )
+            except OSError as exc:
+                if exc.errno == errno.ENOSYS:
+                    self.skipTest("the runtime kernel does not support statx")
+                raise
+
+            for kind, result in results:
+                with self.subTest(kind=kind):
+                    self.assertEqual(result.stx_mask & mask, mask)
+                    self.assertEqual(result.stx_ino, expected.st_ino)
+                    self.assertEqual(result.stx_size, expected.st_size)
+
     def test_linux_uapi_not_in_sysconfig(self):
         import sysconfig
 

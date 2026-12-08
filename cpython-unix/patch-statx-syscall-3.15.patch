@@ -1,0 +1,592 @@
+diff --git a/Doc/library/os.rst b/Doc/library/os.rst
+--- a/Doc/library/os.rst
++++ b/Doc/library/os.rst
+@@ -3486,9 +3486,13 @@
+ 
+    .. seealso:: The :manpage:`statx(2)` man page.
+ 
+-   .. availability:: Linux >= 4.11 with glibc >= 2.28.
++   .. availability:: Linux >= 4.11 and at build time either glibc >= 2.28 or
++      kernel userspace API headers >= 4.11.
+ 
+    .. versionadded:: 3.15
++
++   .. versionchanged:: next
++      The function can use the syscall directly when libc lacks ``statx()``.
+ 
+ 
+ .. class:: statx_result
+@@ -3518,7 +3522,7 @@
+       Equal to ``None`` if :data:`STATX_WRITE_ATOMIC` is missing from
+       :attr:`~statx_result.stx_mask`.
+ 
+-      .. availability:: Linux >= 4.11 with glibc >= 2.28 and build-time kernel
++      .. availability:: Linux >= 4.11 and build-time kernel
+          userspace API headers >= 6.11.
+ 
+    .. attribute:: stx_atomic_write_unit_max
+@@ -3528,7 +3532,7 @@
+       Equal to ``None`` if :data:`STATX_WRITE_ATOMIC` is missing from
+       :attr:`~statx_result.stx_mask`.
+ 
+-      .. availability:: Linux >= 4.11 with glibc >= 2.28 and build-time kernel
++      .. availability:: Linux >= 4.11 and build-time kernel
+          userspace API headers >= 6.11.
+ 
+    .. attribute:: stx_atomic_write_unit_max_opt
+@@ -3538,7 +3542,7 @@
+       Equal to ``None`` if :data:`STATX_WRITE_ATOMIC` is missing from
+       :attr:`~statx_result.stx_mask`.
+ 
+-      .. availability:: Linux >= 4.11 with glibc >= 2.28 and build-time kernel
++      .. availability:: Linux >= 4.11 and build-time kernel
+          userspace API headers >= 6.16.
+ 
+    .. attribute:: stx_atomic_write_unit_min
+@@ -3548,7 +3552,7 @@
+       Equal to ``None`` if :data:`STATX_WRITE_ATOMIC` is missing from
+       :attr:`~statx_result.stx_mask`.
+ 
+-      .. availability:: Linux >= 4.11 with glibc >= 2.28 and build-time kernel
++      .. availability:: Linux >= 4.11 and build-time kernel
+          userspace API headers >= 6.11.
+ 
+    .. attribute:: stx_attributes
+@@ -3622,7 +3626,7 @@
+       Equal to ``None`` if :data:`STATX_DIOALIGN` is missing from
+       :attr:`~statx_result.stx_mask`.
+ 
+-      .. availability:: Linux >= 4.11 with glibc >= 2.28 and build-time kernel
++      .. availability:: Linux >= 4.11 and build-time kernel
+          userspace API headers >= 6.1.
+ 
+    .. attribute:: stx_dio_offset_align
+@@ -3632,7 +3636,7 @@
+       Equal to ``None`` if :data:`STATX_DIOALIGN` is missing from
+       :attr:`~statx_result.stx_mask`.
+ 
+-      .. availability:: Linux >= 4.11 with glibc >= 2.28 and build-time kernel
++      .. availability:: Linux >= 4.11 and build-time kernel
+          userspace API headers >= 6.1.
+ 
+    .. attribute:: stx_dio_read_offset_align
+@@ -3642,7 +3646,7 @@
+       Equal to ``None`` if :data:`STATX_DIO_READ_ALIGN` is missing from
+       :attr:`~statx_result.stx_mask`.
+ 
+-      .. availability:: Linux >= 4.11 with glibc >= 2.28 and build-time kernel
++      .. availability:: Linux >= 4.11 and build-time kernel
+          userspace API headers >= 6.14.
+ 
+    .. attribute:: stx_gid
+@@ -3671,7 +3675,7 @@
+       Equal to ``None`` if :data:`STATX_MNT_ID` is missing from
+       :attr:`~statx_result.stx_mask`.
+ 
+-      .. availability:: Linux >= 4.11 with glibc >= 2.28 and build-time kernel
++      .. availability:: Linux >= 4.11 and build-time kernel
+          userspace API headers >= 5.8.
+ 
+    .. attribute:: stx_mode
+@@ -3731,7 +3735,7 @@
+       Equal to ``None`` if :data:`STATX_SUBVOL` is missing from
+       :attr:`~statx_result.stx_mask`.
+ 
+-      .. availability:: Linux >= 4.11 with glibc >= 2.28 and build-time kernel
++      .. availability:: Linux >= 4.11 and build-time kernel
+          userspace API headers >= 6.10.
+ 
+    .. attribute:: stx_uid
+@@ -3743,7 +3747,7 @@
+ 
+    .. seealso:: The :manpage:`statx(2)` man page.
+ 
+-   .. availability:: Linux >= 4.11 with glibc >= 2.28.
++   .. availability:: Linux >= 4.11.
+ 
+    .. versionadded:: 3.15
+ 
+@@ -3772,7 +3776,7 @@
+    flags may be available even when their corresponding members in
+    :class:`statx_result` are not available.
+ 
+-   .. availability:: Linux >= 4.11 with glibc >= 2.28.
++   .. availability:: Linux >= 4.11.
+ 
+    .. versionadded:: 3.15
+ 
+@@ -3782,7 +3786,7 @@
+    up-to-date information even when doing so is expensive (for example,
+    requiring a round trip to the server for a file on a network filesystem).
+ 
+-   .. availability:: Linux >= 4.11 with glibc >= 2.28.
++   .. availability:: Linux >= 4.11.
+ 
+    .. versionadded:: 3.15
+ 
+@@ -3791,7 +3795,7 @@
+    A flag for the :func:`os.statx` function.  Requests that the kernel return
+    cached information if possible.
+ 
+-   .. availability:: Linux >= 4.11 with glibc >= 2.28.
++   .. availability:: Linux >= 4.11.
+ 
+    .. versionadded:: 3.15
+ 
+@@ -3803,7 +3807,7 @@
+    In the absence of the other two flags, the kernel will generally return
+    information as fresh as :func:`os.stat` would return.
+ 
+-   .. availability:: Linux >= 4.11 with glibc >= 2.28.
++   .. availability:: Linux >= 4.11.
+ 
+    .. versionadded:: 3.15
+ 
+diff --git a/Misc/NEWS.d/next/Library/2026-10-08-22-52-48.gh-issue-153400.4NsKKN.rst b/Misc/NEWS.d/next/Library/2026-10-08-22-52-48.gh-issue-153400.4NsKKN.rst
+--- /dev/null
++++ b/Misc/NEWS.d/next/Library/2026-10-08-22-52-48.gh-issue-153400.4NsKKN.rst
+@@ -0,0 +1,2 @@
++On Linux, :func:`os.statx` falls back to the raw syscall when the libc Python is built against does not provide the
++wrapper function. This makes it possible for this function to be available on interpreters built against a libc older than glibc 2.28.
+diff --git a/Modules/clinic/posixmodule.c.h b/Modules/clinic/posixmodule.c.h
+--- a/Modules/clinic/posixmodule.c.h
++++ b/Modules/clinic/posixmodule.c.h
+@@ -186,7 +186,7 @@
+     return return_value;
+ }
+ 
+-#if defined(HAVE_STATX)
++#if defined(_Py_HAVE_STATX)
+ 
+ PyDoc_STRVAR(os_statx__doc__,
+ "statx($module, /, path, mask, *, flags=0, dir_fd=None,\n"
+@@ -318,7 +318,7 @@
+     return return_value;
+ }
+ 
+-#endif /* defined(HAVE_STATX) */
++#endif /* defined(_Py_HAVE_STATX) */
+ 
+ PyDoc_STRVAR(os_access__doc__,
+ "access($module, /, path, mode, *, dir_fd=None, effective_ids=False,\n"
+@@ -13642,4 +13642,4 @@
+ #ifndef OS__EMSCRIPTEN_LOG_METHODDEF
+     #define OS__EMSCRIPTEN_LOG_METHODDEF
+ #endif /* !defined(OS__EMSCRIPTEN_LOG_METHODDEF) */
+-/*[clinic end generated code: output=1f7908f340f37bd1 input=a9049054013a1b77]*/
++/*[clinic end generated code: output=4ac4e7b78c960de4 input=a9049054013a1b77]*/
+diff --git a/Modules/posixmodule.c b/Modules/posixmodule.c
+--- a/Modules/posixmodule.c
++++ b/Modules/posixmodule.c
+@@ -85,6 +85,9 @@
+ 
+ #ifdef HAVE_SYS_STAT_H
+ #  include <sys/stat.h>
++#endif
++#if defined(__linux__) && !defined(HAVE_STRUCT_STATX) && defined(HAVE_LINUX_STAT_H)
++#  include <linux/stat.h>          // struct statx on older libc versions
+ #endif
+ 
+ #ifdef HAVE_SYS_WAIT_H
+@@ -413,9 +416,36 @@
+ #  define STRUCT_STAT struct stat
+ #endif
+ 
+-#ifdef HAVE_STATX
++#if defined(__linux__) && defined(__NR_statx) && \
++    (defined(HAVE_STRUCT_STATX) || \
++     (defined(HAVE_LINUX_STAT_H) && defined(STATX_BASIC_STATS)))
++#  define _Py_HAVE_STATX_SYSCALL
++#endif
++
++#if (defined(HAVE_STATX) && defined(HAVE_STRUCT_STATX)) || \
++    defined(_Py_HAVE_STATX_SYSCALL)
++#  define _Py_HAVE_STATX
++#endif
++
++#if defined(_Py_HAVE_STATX) && defined(HAVE_STATX)
+ /* until we can assume glibc 2.28 at runtime, we must weakly link */
+ #  pragma weak statx
++#endif
++
++#ifdef _Py_HAVE_STATX
++/* These Linux UAPI flags may be missing from older libc headers.  Including
++   linux/fcntl.h alongside fcntl.h would redefine libc structures. */
++#  ifndef AT_NO_AUTOMOUNT
++#    define AT_NO_AUTOMOUNT 0x800
++#  endif
++#  ifndef AT_EMPTY_PATH
++#    define AT_EMPTY_PATH 0x1000
++#  endif
++#  ifndef AT_STATX_SYNC_AS_STAT
++#    define AT_STATX_SYNC_AS_STAT 0x0000
++#    define AT_STATX_FORCE_SYNC 0x2000
++#    define AT_STATX_DONT_SYNC 0x4000
++#  endif
+ static const unsigned int _Py_STATX_KNOWN = (STATX_BASIC_STATS | STATX_BTIME
+ #ifdef STATX_MNT_ID
+                                              | STATX_MNT_ID
+@@ -436,7 +466,7 @@
+                                              | STATX_DIO_READ_ALIGN
+ #endif
+                                             );
+-#endif /* HAVE_STATX */
++#endif /* _Py_HAVE_STATX */
+ 
+ 
+ #if !defined(EX_OK) && defined(EXIT_SUCCESS)
+@@ -1222,7 +1252,7 @@
+ #endif
+     newfunc statresult_new_orig;
+     PyObject *StatResultType;
+-#ifdef HAVE_STATX
++#ifdef _Py_HAVE_STATX
+     PyObject *StatxResultType;
+ #endif
+     PyObject *StatVFSResultType;
+@@ -2625,7 +2655,7 @@
+     Py_CLEAR(state->SchedParamType);
+ #endif
+     Py_CLEAR(state->StatResultType);
+-#ifdef HAVE_STATX
++#ifdef _Py_HAVE_STATX
+     Py_CLEAR(state->StatxResultType);
+ #endif
+     Py_CLEAR(state->StatVFSResultType);
+@@ -2653,7 +2683,7 @@
+     Py_VISIT(state->SchedParamType);
+ #endif
+     Py_VISIT(state->StatResultType);
+-#ifdef HAVE_STATX
++#ifdef _Py_HAVE_STATX
+     Py_VISIT(state->StatxResultType);
+ #endif
+     Py_VISIT(state->StatVFSResultType);
+@@ -3366,7 +3396,7 @@
+ }
+ 
+ 
+-#ifdef HAVE_STATX
++#ifdef _Py_HAVE_STATX
+ typedef struct {
+     PyObject_HEAD
+     dev_t rdev, dev;
+@@ -3722,12 +3752,26 @@
+     }
+ 
+     int result;
++    int statx_dir_fd = path->is_fd ? path->fd : dir_fd;
++    const char *statx_path = path->is_fd ? "" : path->narrow;
++    if (path->is_fd) {
++        flags |= AT_EMPTY_PATH;
++    }
+     Py_BEGIN_ALLOW_THREADS
+-    if (path->is_fd) {
+-        result = statx(path->fd, "", flags | AT_EMPTY_PATH, mask, &v->stx);
+-    }
+-    else {
+-        result = statx(dir_fd, path->narrow, flags, mask, &v->stx);
++#ifdef HAVE_STATX
++    if (statx != NULL) {
++        result = statx(statx_dir_fd, statx_path, flags, mask, &v->stx);
++    }
++    else
++#endif
++    {
++#ifdef _Py_HAVE_STATX_SYSCALL
++        result = syscall(__NR_statx, statx_dir_fd, statx_path, flags, mask,
++                         &v->stx);
++#else
++        result = -1;
++        errno = ENOSYS;
++#endif
+     }
+     Py_END_ALLOW_THREADS
+ 
+@@ -3742,7 +3786,7 @@
+     assert(!PyErr_Occurred());
+     return (PyObject *)v;
+ }
+-#endif /* HAVE_STATX */
++#endif /* _Py_HAVE_STATX */
+ 
+ 
+ /*[clinic input]
+@@ -18627,7 +18671,7 @@
+     if (PyModule_AddIntMacro(m, AT_NO_AUTOMOUNT)) return -1;
+ #endif
+ 
+-#ifdef HAVE_STATX
++#ifdef _Py_HAVE_STATX
+     if (PyModule_AddIntMacro(m, STATX_TYPE)) return -1;
+     if (PyModule_AddIntMacro(m, STATX_MODE)) return -1;
+     if (PyModule_AddIntMacro(m, STATX_NLINK)) return -1;
+@@ -18664,7 +18708,7 @@
+     if (PyModule_AddIntMacro(m, AT_STATX_FORCE_SYNC)) return -1;
+     if (PyModule_AddIntMacro(m, AT_STATX_DONT_SYNC)) return -1;
+     /* STATX_ATTR_* constants are in the stat module */
+-#endif /* HAVE_STATX */
++#endif /* _Py_HAVE_STATX */
+ 
+ #if defined(__APPLE__)
+     if (PyModule_AddIntConstant(m, "_COPYFILE_DATA", COPYFILE_DATA)) return -1;
+@@ -18937,17 +18981,17 @@
+     }
+ #endif
+ 
+-#ifdef HAVE_STATX
++#ifdef _Py_HAVE_STATX
++#if defined(HAVE_STATX) && !defined(_Py_HAVE_STATX_SYSCALL)
+     if (statx == NULL) {
+-        PyObject* dct = PyModule_GetDict(m);
+-        if (dct == NULL) {
++        PyObject *dct = PyModule_GetDict(m);
++        if (dct == NULL || PyDict_PopString(dct, "statx", NULL) < 0) {
+             return -1;
+         }
+-        if (PyDict_PopString(dct, "statx", NULL) < 0) {
+-            return -1;
+-        }
+-    }
+-    else {
++    }
++    else
++#endif
++    {
+         state->StatxResultType = PyType_FromModuleAndSpec(m, &pystatx_result_spec, NULL);
+         if (PyModule_AddObjectRef(m, "statx_result", state->StatxResultType) < 0) {
+             return -1;
+diff --git a/configure b/configure
+--- a/configure
++++ b/configure
+@@ -11843,6 +11843,12 @@
+   printf "%s\n" "#define HAVE_LINUX_SCHED_H 1" >>confdefs.h
+ 
+ fi
++ac_fn_c_check_header_compile "$LINENO" "linux/stat.h" "ac_cv_header_linux_stat_h" "$ac_includes_default"
++if test "x$ac_cv_header_linux_stat_h" = xyes
++then :
++  printf "%s\n" "#define HAVE_LINUX_STAT_H 1" >>confdefs.h
++
++fi
+ ac_fn_c_check_header_compile "$LINENO" "linux/tipc.h" "ac_cv_header_linux_tipc_h" "$ac_includes_default"
+ if test "x$ac_cv_header_linux_tipc_h" = xyes
+ then :
+@@ -26031,11 +26037,35 @@
+ fi
+ 
+ 
+-if test "$ac_cv_func_statx" = yes; then
++case $ac_sys_system in #(
++  Linux*) :
++
++  # Older libc headers may lack struct statx even when the kernel headers
++  # provide it for use with the syscall.
++  ac_fn_c_check_type "$LINENO" "struct statx" "ac_cv_type_struct_statx" "#include <sys/stat.h>
++"
++if test "x$ac_cv_type_struct_statx" = xyes
++then :
++
++printf "%s\n" "#define HAVE_STRUCT_STATX 1" >>confdefs.h
++
++
++fi
++
++
+   # Some systems have the definitions of the mask bits without having the
+   # corresponding members in struct statx.  Check for members added after Linux
+-  # 4.11 (when statx itself was added).
+-  ac_fn_c_check_member "$LINENO" "struct statx" "stx_mnt_id" "ac_cv_member_struct_statx_stx_mnt_id" "$ac_includes_default"
++  # 4.11 (when statx itself was added).  stx_dio_offset_align was added with
++  # stx_dio_mem_align; stx_atomic_write_unit_max and
++  # stx_atomic_write_segments_max were added with stx_atomic_write_unit_min.
++  # The mask bit for stx_atomic_write_unit_max_opt predates that member.
++  ac_fn_c_check_member "$LINENO" "struct statx" "stx_mnt_id" "ac_cv_member_struct_statx_stx_mnt_id" "
++    #include <sys/stat.h>
++    #if !defined(HAVE_STRUCT_STATX) && defined(HAVE_LINUX_STAT_H)
++    #  include <linux/stat.h>
++    #endif
++
++"
+ if test "x$ac_cv_member_struct_statx_stx_mnt_id" = xyes
+ then :
+ 
+@@ -26043,8 +26073,13 @@
+ 
+ 
+ fi
+-
+-  ac_fn_c_check_member "$LINENO" "struct statx" "stx_dio_mem_align" "ac_cv_member_struct_statx_stx_dio_mem_align" "$ac_includes_default"
++ac_fn_c_check_member "$LINENO" "struct statx" "stx_dio_mem_align" "ac_cv_member_struct_statx_stx_dio_mem_align" "
++    #include <sys/stat.h>
++    #if !defined(HAVE_STRUCT_STATX) && defined(HAVE_LINUX_STAT_H)
++    #  include <linux/stat.h>
++    #endif
++
++"
+ if test "x$ac_cv_member_struct_statx_stx_dio_mem_align" = xyes
+ then :
+ 
+@@ -26052,9 +26087,13 @@
+ 
+ 
+ fi
+-
+-  # stx_dio_offset_align was added together with stx_dio_mem_align
+-  ac_fn_c_check_member "$LINENO" "struct statx" "stx_subvol" "ac_cv_member_struct_statx_stx_subvol" "$ac_includes_default"
++ac_fn_c_check_member "$LINENO" "struct statx" "stx_subvol" "ac_cv_member_struct_statx_stx_subvol" "
++    #include <sys/stat.h>
++    #if !defined(HAVE_STRUCT_STATX) && defined(HAVE_LINUX_STAT_H)
++    #  include <linux/stat.h>
++    #endif
++
++"
+ if test "x$ac_cv_member_struct_statx_stx_subvol" = xyes
+ then :
+ 
+@@ -26062,8 +26101,13 @@
+ 
+ 
+ fi
+-
+-  ac_fn_c_check_member "$LINENO" "struct statx" "stx_atomic_write_unit_min" "ac_cv_member_struct_statx_stx_atomic_write_unit_min" "$ac_includes_default"
++ac_fn_c_check_member "$LINENO" "struct statx" "stx_atomic_write_unit_min" "ac_cv_member_struct_statx_stx_atomic_write_unit_min" "
++    #include <sys/stat.h>
++    #if !defined(HAVE_STRUCT_STATX) && defined(HAVE_LINUX_STAT_H)
++    #  include <linux/stat.h>
++    #endif
++
++"
+ if test "x$ac_cv_member_struct_statx_stx_atomic_write_unit_min" = xyes
+ then :
+ 
+@@ -26071,10 +26115,13 @@
+ 
+ 
+ fi
+-
+-  # stx_atomic_write_unit_max and stx_atomic_write_segments_max were added
+-  # together with stx_atomic_write_unit_min
+-  ac_fn_c_check_member "$LINENO" "struct statx" "stx_dio_read_offset_align" "ac_cv_member_struct_statx_stx_dio_read_offset_align" "$ac_includes_default"
++ac_fn_c_check_member "$LINENO" "struct statx" "stx_dio_read_offset_align" "ac_cv_member_struct_statx_stx_dio_read_offset_align" "
++    #include <sys/stat.h>
++    #if !defined(HAVE_STRUCT_STATX) && defined(HAVE_LINUX_STAT_H)
++    #  include <linux/stat.h>
++    #endif
++
++"
+ if test "x$ac_cv_member_struct_statx_stx_dio_read_offset_align" = xyes
+ then :
+ 
+@@ -26082,11 +26129,13 @@
+ 
+ 
+ fi
+-
+-  # stx_atomic_write_unit_max_opt was added in Linux 6.16, but is controlled by
+-  # the STATX_WRITE_ATOMIC mask bit added in Linux 6.11, so having the mask bit
+-  # doesn't imply having the member.
+-  ac_fn_c_check_member "$LINENO" "struct statx" "stx_atomic_write_unit_max_opt" "ac_cv_member_struct_statx_stx_atomic_write_unit_max_opt" "$ac_includes_default"
++ac_fn_c_check_member "$LINENO" "struct statx" "stx_atomic_write_unit_max_opt" "ac_cv_member_struct_statx_stx_atomic_write_unit_max_opt" "
++    #include <sys/stat.h>
++    #if !defined(HAVE_STRUCT_STATX) && defined(HAVE_LINUX_STAT_H)
++    #  include <linux/stat.h>
++    #endif
++
++"
+ if test "x$ac_cv_member_struct_statx_stx_atomic_write_unit_max_opt" = xyes
+ then :
+ 
+@@ -26095,7 +26144,10 @@
+ 
+ fi
+ 
+-fi
++ ;; #(
++  *) :
++     ;;
++esac
+ 
+ { printf "%s\n" "$as_me:${as_lineno-$LINENO}: checking for time.h that defines altzone" >&5
+ printf %s "checking for time.h that defines altzone... " >&6; }
+diff --git a/configure.ac b/configure.ac
+--- a/configure.ac
++++ b/configure.ac
+@@ -3167,7 +3167,7 @@
+ AC_CHECK_HEADERS([ \
+   alloca.h asm/types.h bluetooth.h conio.h direct.h dlfcn.h endian.h errno.h fcntl.h grp.h \
+   io.h langinfo.h libintl.h libutil.h linux/auxvec.h sys/auxv.h linux/fs.h linux/limits.h linux/memfd.h \
+-  linux/netfilter_ipv4.h linux/random.h linux/soundcard.h linux/sched.h \
++  linux/netfilter_ipv4.h linux/random.h linux/soundcard.h linux/sched.h linux/stat.h \
+   linux/tipc.h linux/wait.h netdb.h net/ethernet.h netinet/in.h netpacket/packet.h \
+   poll.h process.h pthread.h pthread_np.h pty.h \
+   sched.h setjmp.h shadow.h signal.h spawn.h sys/audioio.h sys/bsdtty.h sys/devpoll.h \
+@@ -6128,23 +6128,30 @@
+ # Issue #21085: In Cygwin, siginfo_t does not have si_band field.
+ AC_CHECK_MEMBERS([siginfo_t.si_band], [], [], [[@%:@include <signal.h>]])
+ 
+-if test "$ac_cv_func_statx" = yes; then
++AS_CASE([$ac_sys_system], [Linux*], [
++  # Older libc headers may lack struct statx even when the kernel headers
++  # provide it for use with the syscall.
++  AC_CHECK_TYPES([struct statx], [], [], [[#include <sys/stat.h>]])
++
+   # Some systems have the definitions of the mask bits without having the
+   # corresponding members in struct statx.  Check for members added after Linux
+-  # 4.11 (when statx itself was added).
+-  AC_CHECK_MEMBERS([struct statx.stx_mnt_id])
+-  AC_CHECK_MEMBERS([struct statx.stx_dio_mem_align])
+-  # stx_dio_offset_align was added together with stx_dio_mem_align
+-  AC_CHECK_MEMBERS([struct statx.stx_subvol])
+-  AC_CHECK_MEMBERS([struct statx.stx_atomic_write_unit_min])
+-  # stx_atomic_write_unit_max and stx_atomic_write_segments_max were added
+-  # together with stx_atomic_write_unit_min
+-  AC_CHECK_MEMBERS([struct statx.stx_dio_read_offset_align])
+-  # stx_atomic_write_unit_max_opt was added in Linux 6.16, but is controlled by
+-  # the STATX_WRITE_ATOMIC mask bit added in Linux 6.11, so having the mask bit
+-  # doesn't imply having the member.
+-  AC_CHECK_MEMBERS([struct statx.stx_atomic_write_unit_max_opt])
+-fi
++  # 4.11 (when statx itself was added).  stx_dio_offset_align was added with
++  # stx_dio_mem_align; stx_atomic_write_unit_max and
++  # stx_atomic_write_segments_max were added with stx_atomic_write_unit_min.
++  # The mask bit for stx_atomic_write_unit_max_opt predates that member.
++  AC_CHECK_MEMBERS([
++    struct statx.stx_mnt_id,
++    struct statx.stx_dio_mem_align,
++    struct statx.stx_subvol,
++    struct statx.stx_atomic_write_unit_min,
++    struct statx.stx_dio_read_offset_align,
++    struct statx.stx_atomic_write_unit_max_opt], [], [], [[
++    #include <sys/stat.h>
++    #if !defined(HAVE_STRUCT_STATX) && defined(HAVE_LINUX_STAT_H)
++    #  include <linux/stat.h>
++    #endif
++  ]])
++])
+ 
+ AC_CACHE_CHECK([for time.h that defines altzone], [ac_cv_header_time_altzone], [
+   AC_COMPILE_IFELSE([AC_LANG_PROGRAM([[@%:@include <time.h>]], [[return altzone;]])],
+diff --git a/pyconfig.h.in b/pyconfig.h.in
+--- a/pyconfig.h.in
++++ b/pyconfig.h.in
+@@ -790,6 +790,9 @@
+ /* Define to 1 if you have the <linux/soundcard.h> header file. */
+ #undef HAVE_LINUX_SOUNDCARD_H
+ 
++/* Define to 1 if you have the <linux/stat.h> header file. */
++#undef HAVE_LINUX_STAT_H
++
+ /* Define to 1 if you have the <linux/tipc.h> header file. */
+ #undef HAVE_LINUX_TIPC_H
+ 
+@@ -1353,6 +1356,9 @@
+ 
+ /* Define to 1 if 'pw_passwd' is a member of 'struct passwd'. */
+ #undef HAVE_STRUCT_PASSWD_PW_PASSWD
++
++/* Define to 1 if the system has the type 'struct statx'. */
++#undef HAVE_STRUCT_STATX
+ 
+ /* Define to 1 if 'stx_atomic_write_unit_max_opt' is a member of 'struct
+    statx'. */

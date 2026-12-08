@@ -65,8 +65,9 @@ $ ./build.py --target-triple s390x-unknown-linux-gnu
 
 ## macOS
 
-The Xcode command-line tools must be installed.
-`/usr/bin/clang` must exist.
+macOS builds require an Apple Silicon host running native arm64 Python.
+The Xcode command-line tools must be installed, and `/usr/bin/clang` must
+exist.
 
 macOS SDK headers must be installed. If you see errors such as `stdio.h`
 not being found, try running `xcode-select --install` to install them.
@@ -75,8 +76,7 @@ print something like
 `/Applications/Xcode.app/Contents/Developer/Platforms/MacOSX.platform/Developer/SDKs/MacOSX.sdk`
 on modern versions of macOS.
 
-The `--target-triple` argument can be used to build for an Intel Mac on
-an arm64 (Apple Silicon) host:
+On Apple Silicon, use `--target-triple` to cross-compile for an Intel Mac:
 
 ```
 $ ./build.py --target-triple x86_64-apple-darwin
@@ -95,8 +95,6 @@ to the Apple SDK to use. If not defined, the build will attempt to find
 an SDK by running `xcrun --show-sdk-path`.
 
 `aarch64-apple-darwin` builds require a macOS 11.0+ SDK.
-It should be possible to build for `aarch64-apple-darwin` from
-an Intel 10.15 machine (as long as the 11.0+ SDK is used).
 
 ## Windows
 

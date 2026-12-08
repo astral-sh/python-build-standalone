@@ -59,7 +59,7 @@ sed "${sed_args[@]}" "s|/tools/host|${TOOLS_PATH}/host|g" "${TOOLS_PATH}/host/sh
 # We force linking of external static libraries by removing the shared
 # libraries. This is hacky. But we're building in a temporary container
 # and it gets the job done.
-find "${TOOLS_PATH}/deps" -name '*.so*' -a \! \( -name 'libtcl*.so*' -or -name 'libtk*.so*' \) -exec rm {} \;
+find "${TOOLS_PATH}/deps" -name '*.so*' -a \! \( -name 'libtcl*.so*' -or -name 'libtk*.so*' -or -name 'libncursesw.so*' \) -exec rm {} \;
 
 tar -xf "Python-${PYTHON_VERSION}.tar.xz"
 
@@ -794,7 +794,13 @@ if [[ "${PYBUILD_PLATFORM}" = macos* && -n "${PYTHON_MEETS_MINIMUM_VERSION_3_12}
     done
 fi
 
-make -j "${NUM_CPUS}"
+make_args=()
+if [[ "${PYBUILD_PLATFORM}" = linux* && -z "${CPYTHON_STATIC}" ]]; then
+    # Let the build-tree interpreter find bundled ncurses and Tcl/Tk
+    # before the installed extensions receive their relative RPATHs.
+    make_args+=("RUNSHARED=LD_LIBRARY_PATH=${PWD}:${TOOLS_PATH}/deps/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}")
+fi
+make -j "${NUM_CPUS}" "${make_args[@]}"
 make -j "${NUM_CPUS}" sharedinstall DESTDIR="${ROOT}/out/python"
 make -j "${NUM_CPUS}" install DESTDIR="${ROOT}/out/python"
 
@@ -968,9 +974,9 @@ if [ "${PYBUILD_SHARED}" = "1" ]; then
             fi
         fi
 
-        # Let _tkinter locate bundled Tcl/Tk libraries independently of the
-        # interpreter.
-        for module in "${ROOT}"/out/python/install/lib/python*/lib-dynload/_tkinter*.so; do
+        # Locate bundled ncurses and Tcl/Tk even when Python is embedded.
+        cp -L "${TOOLS_PATH}/deps/lib/libncursesw.so.6" "${ROOT}/out/python/install/lib/"
+        for module in "${ROOT}"/out/python/install/lib/python*/lib-dynload/{_curses*,readline*,_tkinter*}.so; do
             patchelf --force-rpath --set-rpath "\$ORIGIN/../.." "$module"
         done
     fi
@@ -1242,7 +1248,7 @@ cat "${ROOT}/metadata.json"
 
 if [[ "${PYBUILD_PLATFORM}" = linux* && "${CC}" != "musl-clang" && -z "${CPYTHON_STATIC}" ]]; then
     # GNU and LLVM objdump use different columns for symbol versions.
-    objdump -T "${LIBPYTHON_SHARED_LIBRARY}" "${ROOT}"/out/python/install/lib/python*/lib-dynload/*.so | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)*' | sort -V | tail -n 1 | cut -d_ -f2 > "${ROOT}/glibc_version.txt"
+    objdump -T "${LIBPYTHON_SHARED_LIBRARY}" "${ROOT}/out/python/install/lib/libncursesw.so.6" "${ROOT}"/out/python/install/lib/python*/lib-dynload/*.so | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)*' | sort -V | tail -n 1 | cut -d_ -f2 > "${ROOT}/glibc_version.txt"
     cat "${ROOT}/glibc_version.txt"
 fi
 
@@ -1432,7 +1438,7 @@ if [ -d "${TOOLS_PATH}/deps/lib/tcl9" ]; then
 
     (
         shopt -s nullglob
-        dylibs=(${TOOLS_PATH}/deps/lib/lib*.dylib ${TOOLS_PATH}/deps/lib/lib*.so)
+        dylibs=(${TOOLS_PATH}/deps/lib/lib*.dylib ${TOOLS_PATH}/deps/lib/libtcl*.so ${TOOLS_PATH}/deps/lib/libtk*.so)
         if [ "${#dylibs[@]}" -gt 0 ]; then
             cp -av "${dylibs[@]}" "${ROOT}/out/python/install/lib/"
         fi

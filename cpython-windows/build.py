@@ -69,8 +69,9 @@ CONVERT_TO_BUILTIN_EXTENSIONS = {
     "_decimal": {},
     "_elementtree": {},
     "_hashlib": {
-        "shared_depends_amd64": ["libcrypto-1_1-x64"],
-        "shared_depends_win32": ["libcrypto-1_1"],
+        "shared_depends_amd64": ["libcrypto-3-x64"],
+        "shared_depends_arm64": ["libcrypto-3-arm64"],
+        "shared_depends_win32": ["libcrypto-3"],
     },
     "_lzma": {
         "ignore_additional_depends": {"$(OutDir)liblzma$(PyDebugExt).lib"},
@@ -90,8 +91,9 @@ CONVERT_TO_BUILTIN_EXTENSIONS = {
     # See the one-off calls to copy_link_to_lib() and elsewhere to hack up
     # project files.
     "_ssl": {
-        "shared_depends_amd64": ["libcrypto-1_1-x64", "libssl-1_1-x64"],
-        "shared_depends_win32": ["libcrypto-1_1", "libssl-1_1"],
+        "shared_depends_amd64": ["libcrypto-3-x64", "libssl-3-x64"],
+        "shared_depends_arm64": ["libcrypto-3-arm64", "libssl-3-arm64"],
+        "shared_depends_win32": ["libcrypto-3", "libssl-3"],
     },
     "_tkinter": {
         "ignore_additional_depends": {"$(tcltkLib)"},
@@ -1055,8 +1057,10 @@ def collect_python_build_artifacts(
             entry["objs"].append(f"build/extensions/{ext}/{obj}")
 
         for lib in CONVERT_TO_BUILTIN_EXTENSIONS.get(ext, {}).get("shared_depends", []):
+            # Only dependencies built by PCbuild use its debug suffix.
+            suffix = debug_suffix if lib in depends_projects else ""
             entry["links"].append(
-                {"name": lib, "path_dynamic": f"install/DLLs/{lib}.dll"}
+                {"name": lib, "path_dynamic": f"install/DLLs/{lib}{suffix}.dll"}
             )
 
         for lib in CONVERT_TO_BUILTIN_EXTENSIONS.get(ext, {}).get(

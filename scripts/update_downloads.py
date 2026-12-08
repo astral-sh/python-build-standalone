@@ -211,6 +211,27 @@ class GitHubReleaseDiscovery:
 
 
 @dataclasses.dataclass(frozen=True)
+class GitLabReleaseDiscovery:
+    """Discover named release assets from a GitLab project."""
+
+    project_id: int
+    artifact_name: str
+
+    def releases(self, client: HttpClient) -> Iterable[Release]:
+        url = (
+            f"https://gitlab.freedesktop.org/api/v4/projects/{self.project_id}"
+            "/releases?per_page=100"
+        )
+        for item in client.json(url):
+            version = item["tag_name"]
+            expected = self.artifact_name.format(version=version)
+            for link in item["assets"]["links"]:
+                if link["name"] == expected:
+                    yield Release(version, link["direct_asset_url"])
+                    break
+
+
+@dataclasses.dataclass(frozen=True)
 class PyPIDiscovery:
     project: str
     filename_pattern: str
@@ -323,6 +344,12 @@ POLICIES: dict[str, Policy] = {
         artifact_name="expat-{version}.tar.xz",
         version_transform=lambda value: value.replace("_", "."),
     ),
+    "fontconfig": Policy(GitLabReleaseDiscovery(890, "fontconfig-{version}.tar.xz")),
+    "freetype": html_policy(
+        "https://download.savannah.gnu.org/releases/freetype/",
+        r"(?:^|/)freetype-(?P<version>[0-9]+(?:\.[0-9]+)*)\.tar\.xz$",
+    ),
+    "gperf": gnu_policy("gperf", "tar.gz"),
     "libedit": html_policy(
         "https://thrysoee.dk/editline/",
         r"(?:^|/)libedit-(?P<version>[0-9][0-9A-Za-z.+-]*)\.tar\.gz$",
@@ -336,6 +363,8 @@ POLICIES: dict[str, Policy] = {
     "libpthread-stubs": xorg_policy("lib", "libpthread-stubs"),
     "libX11": xorg_policy("lib", "libX11"),
     "libXau": xorg_policy("lib", "libXau"),
+    "libXft": xorg_policy("lib", "libXft", "tar.xz"),
+    "libXrender": xorg_policy("lib", "libXrender", "tar.xz"),
     "libxcb": html_policy(
         "https://xcb.freedesktop.org/dist/",
         r"(?:^|/)libxcb-(?P<version>[0-9][0-9A-Za-z.+-]*)\.tar\.gz$",

@@ -1182,6 +1182,8 @@ def main():
             "bdb",
             "bzip2",
             "expat",
+            "freetype",
+            "gperf",
             "libffi",
             "libpthread-stubs",
             "linux-uapi",
@@ -1201,7 +1203,9 @@ def main():
             "zlib",
             "zstd",
         ):
-            tools_path = "host" if action in ("m4", "patchelf", "pkgconf") else "deps"
+            tools_path = (
+                "host" if action in ("gperf", "m4", "patchelf", "pkgconf") else "deps"
+            )
             extra_archives = {
                 "tcl": {"zlib"},
             }.get(action)
@@ -1217,6 +1221,43 @@ def main():
                 dest_archive=dest_archive,
                 extra_archives=extra_archives,
                 tools_path=tools_path,
+            )
+
+        elif action in ("fontconfig", "libXrender", "libXft"):
+            dependencies = {
+                "fontconfig": {"expat", "freetype", "gperf"},
+                "libXrender": {
+                    "libX11",
+                    "libXau",
+                    "libxcb",
+                    "x11-util-macros",
+                    "xorgproto",
+                },
+                "libXft": {
+                    "fontconfig",
+                    "freetype",
+                    "expat",
+                    "libXrender",
+                    "libX11",
+                    "libXau",
+                    "libxcb",
+                    "x11-util-macros",
+                    "xorgproto",
+                },
+            }
+            simple_build(
+                settings,
+                client,
+                get_image(client, BUILD, docker_image, host_platform),
+                action,
+                host_platform=host_platform,
+                target_triple=target_triple,
+                build_options=build_options,
+                dest_archive=dest_archive,
+                extra_archives=dependencies[action],
+                python_host_version=python_host_version
+                if action == "fontconfig"
+                else None,
             )
 
         elif action == "libX11":
@@ -1283,6 +1324,11 @@ def main():
             extra_archives = {"tcl", "zlib"}
             if not host_platform.startswith("macos_"):
                 extra_archives |= {
+                    "expat",
+                    "fontconfig",
+                    "freetype",
+                    "libXft",
+                    "libXrender",
                     "libX11",
                     "libXau",
                     "libxcb",

@@ -129,6 +129,53 @@ $(OUTDIR)/libffi-$(LIBFFI_VERSION)-$(PACKAGE_SUFFIX).tar: $(PYTHON_DEP_DEPENDS) 
 $(OUTDIR)/libpthread-stubs-$(LIBPTHREAD_STUBS_VERSION)-$(PACKAGE_SUFFIX).tar: $(PYTHON_DEP_DEPENDS) $(HERE)/build-libpthread-stubs.sh $(OUTDIR)/image-$(DOCKER_IMAGE_BUILD).$(HOST_PLATFORM).tar
 	$(RUN_BUILD) --docker-image $(DOCKER_IMAGE_BUILD) libpthread-stubs
 
+FREETYPE_DEPENDS = \
+    $(PYTHON_DEP_DEPENDS) \
+    $(HERE)/build-freetype.sh \
+    $(NULL)
+
+$(OUTDIR)/freetype-$(FREETYPE_VERSION)-$(PACKAGE_SUFFIX).tar: $(FREETYPE_DEPENDS)
+	$(RUN_BUILD) --docker-image $(DOCKER_IMAGE_BUILD) freetype
+
+$(OUTDIR)/gperf-$(GPERF_VERSION)-$(PACKAGE_SUFFIX).tar: $(PYTHON_DEP_DEPENDS) $(HERE)/build-gperf.sh
+	$(RUN_BUILD) --docker-image $(DOCKER_IMAGE_BUILD) gperf
+
+FONTCONFIG_DEPENDS = \
+    $(HOST_PYTHON_DEPENDS) \
+    $(HERE)/build-fontconfig.sh \
+    $(OUTDIR)/expat-$(EXPAT_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(OUTDIR)/freetype-$(FREETYPE_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(OUTDIR)/gperf-$(GPERF_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(NULL)
+
+$(OUTDIR)/fontconfig-$(FONTCONFIG_VERSION)-$(PACKAGE_SUFFIX).tar: $(FONTCONFIG_DEPENDS)
+	$(RUN_BUILD) --docker-image $(DOCKER_IMAGE_BUILD) --python-host-version $(PYBUILD_PYTHON_VERSION) fontconfig
+
+LIBXRENDER_DEPENDS = \
+    $(PYTHON_DEP_DEPENDS) \
+    $(HERE)/build-libXrender.sh \
+    $(OUTDIR)/libX11-$(LIBX11_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(OUTDIR)/x11-util-macros-$(X11_UTIL_MACROS_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(OUTDIR)/xorgproto-$(XORGPROTO_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(NULL)
+
+$(OUTDIR)/libXrender-$(LIBXRENDER_VERSION)-$(PACKAGE_SUFFIX).tar: $(LIBXRENDER_DEPENDS)
+	$(RUN_BUILD) --docker-image $(DOCKER_IMAGE_BUILD) libXrender
+
+LIBXFT_DEPENDS = \
+    $(PYTHON_DEP_DEPENDS) \
+    $(HERE)/build-libXft.sh \
+    $(OUTDIR)/fontconfig-$(FONTCONFIG_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(OUTDIR)/freetype-$(FREETYPE_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(OUTDIR)/libXrender-$(LIBXRENDER_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(OUTDIR)/libX11-$(LIBX11_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(OUTDIR)/x11-util-macros-$(X11_UTIL_MACROS_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(OUTDIR)/xorgproto-$(XORGPROTO_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(NULL)
+
+$(OUTDIR)/libXft-$(LIBXFT_VERSION)-$(PACKAGE_SUFFIX).tar: $(LIBXFT_DEPENDS)
+	$(RUN_BUILD) --docker-image $(DOCKER_IMAGE_BUILD) libXft
+
 LIBX11_DEPENDS = \
     $(PYTHON_DEP_DEPENDS) \
     $(HERE)/build-libX11.sh \
@@ -209,6 +256,11 @@ TK_DEPENDS = \
     $(HERE)/build-tk.sh \
     $(OUTDIR)/tcl-$(TCL_VERSION)-$(PACKAGE_SUFFIX).tar \
     $(if $(NEED_LIBX11),$(OUTDIR)/libX11-$(LIBX11_VERSION)-$(PACKAGE_SUFFIX).tar) \
+    $(if $(NEED_LIBX11),$(OUTDIR)/libXft-$(LIBXFT_VERSION)-$(PACKAGE_SUFFIX).tar) \
+    $(if $(NEED_LIBX11),$(OUTDIR)/libXrender-$(LIBXRENDER_VERSION)-$(PACKAGE_SUFFIX).tar) \
+    $(if $(NEED_LIBX11),$(OUTDIR)/fontconfig-$(FONTCONFIG_VERSION)-$(PACKAGE_SUFFIX).tar) \
+    $(if $(NEED_LIBX11),$(OUTDIR)/freetype-$(FREETYPE_VERSION)-$(PACKAGE_SUFFIX).tar) \
+    $(if $(NEED_LIBX11),$(OUTDIR)/expat-$(EXPAT_VERSION)-$(PACKAGE_SUFFIX).tar) \
     $(NULL)
 
 $(OUTDIR)/tk-$(TK_VERSION)-$(PACKAGE_SUFFIX).tar: $(TK_DEPENDS)

@@ -30,6 +30,11 @@ if [[ "${PYBUILD_PLATFORM}" = macos* ]]; then
     fi
 fi
 
+# Do not resolve target dependencies from the build host's pkg-config paths.
+if [[ "${PYBUILD_PLATFORM}" != macos* ]]; then
+    export PKG_CONFIG_LIBDIR="${PKG_CONFIG_PATH}"
+fi
+
 # configure somehow has problems locating llvm-profdata even though it is in
 # PATH. The macro it is using allows us to specify its path via an
 # environment variable.

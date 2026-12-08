@@ -825,6 +825,26 @@ _tkinter:
     - tcl9.0
     - tcl9tk9.0
   links-conditional:
+    - name: Xft
+      targets:
+        - .*-unknown-linux-.*
+      build-mode: static
+    - name: fontconfig
+      targets:
+        - .*-unknown-linux-.*
+      build-mode: static
+    - name: freetype
+      targets:
+        - .*-unknown-linux-.*
+      build-mode: static
+    - name: expat
+      targets:
+        - .*-unknown-linux-.*
+      build-mode: static
+    - name: Xrender
+      targets:
+        - .*-unknown-linux-.*
+      build-mode: static
     - name: X11
       targets:
         - .*-unknown-linux-.*

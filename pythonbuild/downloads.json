@@ -119,12 +119,70 @@
         ],
         "license_file": "LICENSE.expat.txt"
     },
+        "fontconfig": {
+            "url": "https://mirrors.mit.edu/macports/distfiles/fontconfig/fontconfig-2.17.1.tar.xz",
+            "size": 1326312,
+            "sha256": "9f5cae93f4fffc1fbc05ae99cdfc708cd60dfd6612ffc0512827025c026fa541",
+            "version": "2.17.1",
+            "library_names": [
+                "fontconfig"
+            ],
+            "licenses": [
+                "MIT"
+            ],
+            "license_file": "LICENSE.fontconfig.txt"
+        },
+        "freetype": {
+            "url": "https://download.savannah.gnu.org/releases/freetype/freetype-2.14.1.tar.xz",
+            "size": 2664948,
+            "sha256": "32427e8c471ac095853212a37aef816c60b42052d4d9e48230bab3bdf2936ccc",
+            "version": "2.14.1",
+            "library_names": [
+                "freetype"
+            ],
+            "licenses": [
+                "FTL"
+            ],
+            "license_file": "LICENSE.freetype.txt"
+        },
+        "gperf": {
+            "url": "https://ftp.gnu.org/gnu/gperf/gperf-3.1.tar.gz",
+            "size": 1215925,
+            "sha256": "588546b945bba4b70b6a3a616e80b4ab466e3f33024a352fc2198112cdbb3ae2",
+            "version": "3.1"
+        },
     "jom-windows-bin": {
         "url": "http://download.qt.io/official_releases/jom/jom_1_1_4.zip",
         "size": 1696930,
         "sha256": "d533c1ef49214229681e90196ed2094691e8c4a0a0bef0b2c901debcb562682b",
         "version": "1.1.4"
     },
+        "libXft": {
+            "url": "https://xorg.freedesktop.org/archive/individual/lib/libXft-2.3.9.tar.xz",
+            "size": 313852,
+            "sha256": "60a25b78945ed6932635b3bb1899a517d31df7456e69867ffba27f89ff3976f5",
+            "version": "2.3.9",
+            "library_names": [
+                "Xft"
+            ],
+            "licenses": [
+                "MIT"
+            ],
+            "license_file": "LICENSE.libXft.txt"
+        },
+        "libXrender": {
+            "url": "https://xorg.freedesktop.org/archive/individual/lib/libXrender-0.9.12.tar.xz",
+            "size": 310432,
+            "sha256": "b832128da48b39c8d608224481743403ad1691bf4e554e4be9c174df171d1b97",
+            "version": "0.9.12",
+            "library_names": [
+                "Xrender"
+            ],
+            "licenses": [
+                "MIT"
+            ],
+            "license_file": "LICENSE.libXrender.txt"
+        },
     "libedit": {
         "url": "https://thrysoee.dk/editline/libedit-20260512-3.1.tar.gz",
         "size": 550471,

@@ -336,7 +336,9 @@ jobs:
               unset LD_LIBRARY_PATH
             fi
           
-            ./test-distribution.py dist/*.tar.zst
+            sudo apt-get update
+            sudo apt-get install -y xvfb fontconfig-config
+            xvfb-run -a ./test-distribution.py dist/*.tar.zst
           fi
         env:
           MATRIX_RUN: ${{ matrix.run }}

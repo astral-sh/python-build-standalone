@@ -394,6 +394,14 @@ crt_features
         binaries support and indirectly advertises the oldest Linux
         distributions binaries can run on.
 
+    `musl-dynamic`
+
+    : Binaries link dynamically against musl.
+
+    `musl-version:N`
+
+    : Identifies the musl version used for the dynamically linked build.
+
     `static`
 
     : Binaries link the CRT statically.
@@ -573,9 +581,9 @@ extensions
 
         (Version 2 or above only.)
 
-    license_path
+    license_paths
 
-    : Paths to text files containing the licenses for this extension.
+    : Array of paths to text files containing the licenses for this extension.
 
         (Version 2 or above only.)
 

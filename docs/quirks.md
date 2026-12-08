@@ -38,24 +38,21 @@ you build a program (like Python) locally, you link against
 `readline` or `libedit` and get these default locations
 *for free*.
 
-These Python distributions compile and use their own version of
-`libedit` to avoid a dependency on what is (or isn't) installed on
-your system. This means that they do not use your system-provided
-libraries for reading the *terminfo database*. This version of
-`libedit` is configured to look for in locations that should work for
-most OSes (specifically, `/usr/share/terminfo` on macOS, and
-`/etc/terminfo`, `/lib/terminfo`, and `/usr/share/terminfo` on
-Linux, which should cover all major Linux distributions), but it is
-possible that your environment has it somewhere else. If your OS stores
-the *terminfo database* in an uncommon location, you can set the
-`TERMINFO_DIRS` environment variable so that `libedit` can find it.
+The Linux distributions build and use their own `libedit` to avoid depending
+on a system-provided `libedit`. The bundled `ncurses` library is configured to
+search `/etc/terminfo`, `/lib/terminfo`, and `/usr/share/terminfo` for the
+*terminfo database*. These locations cover most Linux distributions. If your
+system stores the database elsewhere, set `TERMINFO_DIRS` to its location.
 
-For instance, you may need to do something like:
+The macOS distributions use the system `libedit` and `libncurses` instead.
+Their terminfo lookup behavior comes from the system libraries.
+
+For instance, on Linux you may need to do something like:
 
 > $ TERMINFO_DIRS=/uncommon/place/terminfo install/bin/python3.10
 
-If you are running on a relatively standard OS and this does not work
-out of the box, please file a bug report so we can add the location of
+If you are running on a relatively standard Linux system and this does not
+work out of the box, please file a bug report so we can add the location of
 the *terminfo database* to the build.
 
 For convenience, a relatively recent copy of the terminfo database
@@ -124,11 +121,9 @@ See <https://jonnyzzz.com/blog/2018/06/05/link-error-2/> and
 
 <a id="quirk-linux-libedit"></a>
 
-## Use of `libedit` on Linux
+## Use of `libedit` on Linux and macOS
 
-Python 3.10+ Linux distributions link against `libedit` (as opposed to
-`readline`) by default, as `libedit` is supported on 3.10+ outside of
-macOS.
+Python 3.10+ Linux and macOS distributions link against `libedit` by default.
 
 Most Python builds on Linux will link against `readline` because `readline`
 is the dominant library on Linux.

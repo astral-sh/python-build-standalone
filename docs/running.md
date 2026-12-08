@@ -250,7 +250,7 @@ Modern versions of `tar` support zstandard and you can extract
 like any normal archive:
 
 ```
-$ tar -axvf path/to/distribution.tar.zstd
+$ tar -axvf path/to/distribution.tar.zst
 ```
 
 (The `-a` argument tells tar to guess the compression format by
@@ -260,15 +260,15 @@ If your `tar` doesn't support `-a` (e.g. the default macOS `tar`),
 try:
 
 ```
-$ tar xvf path/to/distribution.tar.zstd
+$ tar xvf path/to/distribution.tar.zst
 ```
 
-If you do not have `tar`, you can install and use the `zstd`
-tool (typically available via a `zstd` or `zstandard` system
-package):
+If your `tar` cannot decompress zstandard archives, install and use the
+`zstd` tool (typically available via a `zstd` or `zstandard` system package)
+to decompress the archive first:
 
 ```
-$ zstd -d path/to/distribution.tar.zstd
+$ zstd -d path/to/distribution.tar.zst
 $ tar -xvf path/to/distribution.tar
 ```
 

@@ -84,7 +84,7 @@ CFLAGS="${CFLAGS}" CPPFLAGS="${CFLAGS}" LDFLAGS="${LDFLAGS}" ./configure \
 
 if [[ "${PYBUILD_PLATFORM}" != macos* ]]; then
     # Tk can silently fall back to classic fonts when Xft is unavailable.
-    grep -q '^AC_FLAGS.*-DHAVE_LIBXFT=1' Makefile
+    grep -q '^AC_FLAGS.*-DHAVE_XFT=1' Makefile
 fi
 
 # Remove wish, since we don't need it.

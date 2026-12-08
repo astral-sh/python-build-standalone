@@ -780,6 +780,13 @@ BOLT_COMMON_FLAGS="${BOLT_COMMON_FLAGS:-}" BOLT_APPLY_FLAGS="${BOLT_APPLY_FLAGS:
 # Supplement produced Makefile with our modifications.
 cat ../Makefile.extra >> Makefile
 
+# CPython checks extension imports from the build tree during make and install.
+# Include the dependency directory in RUNSHARED so those imports can resolve
+# shared libraries.
+if [[ -z "${CPYTHON_STATIC}" ]]; then
+    printf '\nRUNSHARED := $(RUNSHARED):%s/deps/lib\n' "${TOOLS_PATH}" >> Makefile
+fi
+
 # In Python 3.11, both install targets write to lib-dynload. Finish
 # setup.py's chmod before oldsharedinstall replaces the same files.
 if [ -n "${PYTHON_MEETS_MAXIMUM_VERSION_3_11}" ]; then
@@ -794,13 +801,7 @@ if [[ "${PYBUILD_PLATFORM}" = macos* && -n "${PYTHON_MEETS_MINIMUM_VERSION_3_12}
     done
 fi
 
-make_args=()
-if [[ "${PYBUILD_PLATFORM}" = linux* && -z "${CPYTHON_STATIC}" ]]; then
-    # Let the build-tree interpreter find bundled ncurses and Tcl/Tk
-    # before the installed extensions receive their relative RPATHs.
-    make_args+=("RUNSHARED=LD_LIBRARY_PATH=${PWD}:${TOOLS_PATH}/deps/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}")
-fi
-make -j "${NUM_CPUS}" "${make_args[@]}"
+make -j "${NUM_CPUS}"
 make -j "${NUM_CPUS}" sharedinstall DESTDIR="${ROOT}/out/python"
 make -j "${NUM_CPUS}" install DESTDIR="${ROOT}/out/python"
 

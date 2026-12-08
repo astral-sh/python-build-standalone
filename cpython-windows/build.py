@@ -890,6 +890,7 @@ def collect_python_build_artifacts(
         "_testmultiphase",
         "_testsinglephase",
         "xxlimited_35",
+        "xxlimited_3_13",
         "xxlimited",
     }
 

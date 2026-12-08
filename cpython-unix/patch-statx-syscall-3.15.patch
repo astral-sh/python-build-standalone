@@ -173,8 +173,8 @@ diff --git a/Modules/clinic/posixmodule.c.h b/Modules/clinic/posixmodule.c.h
  #ifndef OS__EMSCRIPTEN_LOG_METHODDEF
      #define OS__EMSCRIPTEN_LOG_METHODDEF
  #endif /* !defined(OS__EMSCRIPTEN_LOG_METHODDEF) */
--/*[clinic end generated code: output=1f7908f340f37bd1 input=a9049054013a1b77]*/
-+/*[clinic end generated code: output=4ac4e7b78c960de4 input=a9049054013a1b77]*/
+-/*[clinic end generated code: output=e20d7b8b72e23b27 input=a9049054013a1b77]*/
++/*[clinic end generated code: output=8fa9fb658ce784fb input=a9049054013a1b77]*/
 diff --git a/Modules/posixmodule.c b/Modules/posixmodule.c
 --- a/Modules/posixmodule.c
 +++ b/Modules/posixmodule.c

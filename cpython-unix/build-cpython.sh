@@ -262,14 +262,16 @@ fi
 # There is not yet a flag in ./configure for this, sadly.
 if [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_16}" ]; then
     patch -p1 -i "${ROOT}/patch-python-relative-build-details-3.16.patch"
-elif [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_14}" ]; then
+elif [ "${PYTHON_MAJMIN_VERSION}" = "3.15" ]; then
+    patch -p1 -i "${ROOT}/patch-python-relative-build-details-3.15.patch"
+elif [ "${PYTHON_MAJMIN_VERSION}" = "3.14" ]; then
     patch -p1 -i "${ROOT}/patch-python-relative-build-details.patch"
 fi
 
-# Mark _Py_jit_entry as extern in _testiternalcapi/interpreter.c to avoid a duplicate symbols.
-# The symbol is not actually used in the module, a better solution should be found, see:
-# https://github.com/python/cpython/issues/144712
-# The unused definition was removed in 3.16.
+# Backport Export _Py_jit_entry symbol via PyAPI_DATA to 3.15
+# https://github.com/python/cpython/pull/145840
+# See https://github.com/python/cpython/issues/144712.
+# This is included in 3.16.
 if [ "${PYTHON_MAJMIN_VERSION}" = "3.15" ]; then
     patch -p1 -i "${ROOT}/patch-testinternalcapi-interpreter-extern.patch"
 fi
@@ -688,6 +690,18 @@ if [ -n "${CROSS_COMPILING}" ]; then
         CONFIGURE_FLAGS="${CONFIGURE_FLAGS} ac_cv_working_tzset=yes"
     fi
 
+    # Musl reports only the currently mapped portion of the main thread's
+    # stack. Cross-compilation prevents configure from detecting this, so
+    # have CPython use the process stack limit when setting recursion limits.
+    # TODO: Check whether Python 3.16 needs these settings when updating to its next release.
+    if [[ "${TARGET_TRIPLE}" == *-linux-musl && "${PYTHON_MAJMIN_VERSION}" = "3.15" ]]; then
+        CONFIGURE_FLAGS="${CONFIGURE_FLAGS} ac_cv_unreliable_pthread_getattr_np=yes"
+        # Musl also defaults new threads to 128 KiB stacks. Match CPython's
+        # native configure check, which sets the executable's stack size.
+        LDFLAGS="${LDFLAGS} -Wl,-z,stack-size=1048576"
+        CFLAGS="${CFLAGS} -D_Py_LINKER_THREAD_STACK_SIZE=1048576"
+    fi
+
     # Also, it cannot detect whether the compiler supports -pthread or
     # not, and conservatively defaults to no, which is not the right
     # default on relatively modern compilers.
@@ -780,6 +794,13 @@ BOLT_COMMON_FLAGS="${BOLT_COMMON_FLAGS:-}" BOLT_APPLY_FLAGS="${BOLT_APPLY_FLAGS:
 # Supplement produced Makefile with our modifications.
 cat ../Makefile.extra >> Makefile
 
+# CPython checks extension imports from the build tree during make and install.
+# Include the dependency directory in RUNSHARED so those imports can resolve
+# shared libraries.
+if [[ -z "${CPYTHON_STATIC}" ]]; then
+    printf '\nRUNSHARED := $(RUNSHARED):%s/deps/lib\n' "${TOOLS_PATH}" >> Makefile
+fi
+
 # In Python 3.11, both install targets write to lib-dynload. Finish
 # setup.py's chmod before oldsharedinstall replaces the same files.
 if [ -n "${PYTHON_MEETS_MAXIMUM_VERSION_3_11}" ]; then
@@ -794,13 +815,7 @@ if [[ "${PYBUILD_PLATFORM}" = macos* && -n "${PYTHON_MEETS_MINIMUM_VERSION_3_12}
     done
 fi
 
-make_args=()
-if [[ "${PYBUILD_PLATFORM}" = linux* && -z "${CPYTHON_STATIC}" ]]; then
-    # Let the build-tree interpreter find bundled ncurses and Tcl/Tk
-    # before the installed extensions receive their relative RPATHs.
-    make_args+=("RUNSHARED=LD_LIBRARY_PATH=${PWD}:${TOOLS_PATH}/deps/lib${LD_LIBRARY_PATH:+:${LD_LIBRARY_PATH}}")
-fi
-make -j "${NUM_CPUS}" "${make_args[@]}"
+make -j "${NUM_CPUS}"
 make -j "${NUM_CPUS}" sharedinstall DESTDIR="${ROOT}/out/python"
 make -j "${NUM_CPUS}" install DESTDIR="${ROOT}/out/python"
 

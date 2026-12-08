@@ -1,0 +1,12 @@
+diff --git a/Makefile.pre.in b/Makefile.pre.in
+--- a/Makefile.pre.in
++++ b/Makefile.pre.in
+@@ -1031,7 +1031,7 @@ pybuilddir.txt: $(PYTHON_FOR_BUILD_DEPS)
+ 	fi
+ 
+ build-details.json: pybuilddir.txt
+-	$(RUNSHARED_FOR_BUILD) $(PYTHON_FOR_BUILD) $(srcdir)/Tools/build/generate-build-details.py `cat pybuilddir.txt`/build-details.json
++	$(RUNSHARED_FOR_BUILD) $(PYTHON_FOR_BUILD) $(srcdir)/Tools/build/generate-build-details.py --relative-paths --config-file-path $(LIBDEST)/build-details.json `cat pybuilddir.txt`/build-details.json
+ 
+ # Build static library
+ $(LIBRARY): $(LIBRARY_OBJS)

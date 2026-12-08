@@ -21,6 +21,7 @@ TERMINFO_DIRS = [
 
 TCL_PATHS = [
     # POSIX
+    ("lib", "tcl9.0"),
     ("lib", "tcl", "tcl"),
     # Windows.
     ("tcl",),
@@ -438,7 +439,10 @@ assert errors == ["main thread is not in main loop"], errors
                 print("hi there, everyone!")
 
         root = tk.Tk()
-        Application(master=root)
+        self.addCleanup(root.destroy)
+        app = Application(master=root)
+        root.update()
+        self.assertTrue(app.hi_there.winfo_ismapped())
 
     def test_hash_algorithm(self):
         self.assertTrue(

@@ -8,12 +8,9 @@ limited shared library dependencies.
 
 ## Target Notes
 
+Linux targets are built using a modern LLVM toolchain.
 Linux x86_64 and aarch64 targets (`x86_64-*` and `aarch64-*`) are built on
-native hardware using a modern LLVM toolchain.
-
-All other architectures are cross-compiled on x86_64 using Debian-provided
-cross-compilation tools. As a result, these targets are not as highly
-optimized as aarch64 and x86_64 targets.
+native hardware. All other architectures are cross-compiled on x86_64.
 
 ## Standard Library Tests
 

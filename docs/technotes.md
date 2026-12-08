@@ -93,7 +93,7 @@ distribute because end-users often want software to respect their
 terminal databases. But for that to work, `ncurses` needs to be compiled
 in a way that respects the user's environment.
 
-On macOS, we use the system `libedit` and `libncurses`, which is
+On macOS, we use the system `libedit` and `libncurses`, which are
 typically provided in `/usr/lib`.
 
 On Linux, we build `libedit` and `ncurses` from source and statically
@@ -115,7 +115,7 @@ Python's configure script probes for the ability to compile/link with
 `libintl` is omitted. (Search `configure` for `ac_cv_lib_intl_textdomain`
 and `-lintl` references.)
 
-With the container based build environment on Linux, presence of `gettext`
+With the container-based build environment on Linux, the presence of `gettext`
 and `libintl` is deterministic. However, on macOS where there is no
 sandboxing of the build environment, Python's configure script can find and
 use a `gettext`/`libintl` installed outside the system default (e.g. via
@@ -148,9 +148,9 @@ when upgrading CPython major versions.
 
 ### Review Release Notes
 
-CPython's release notes often have a section on build system changes.
-e.g. <https://docs.python.org/3/whatsnew/3.13.html#build-changes>.
-These are a must review.
+CPython's release notes often have a section on build system changes, such as
+<https://docs.python.org/3/whatsnew/3.13.html#build-changes>.
+Review these sections when upgrading.
 
 ### `Modules/Setup`
 

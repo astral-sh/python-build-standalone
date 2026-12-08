@@ -4,16 +4,24 @@
 
 ## How It Works
 
-The first thing the `build.py` scripts do is bootstrap an environment
-for building Python. Linux builds use Docker images based on deterministic
-Debian snapshots selected for each target:
+The `build.py` scripts first bootstrap an environment for building Python.
+Linux builds use Docker images based on deterministic Debian 13 (Trixie)
+snapshots. Build tools and host programs run against the libraries in these
+images.
 
-- x86-64 targets use Debian Jessie and a prebuilt Clang toolchain.
-- aarch64 targets use Debian Stretch and a prebuilt Clang toolchain.
-- Other cross-compiled targets generally use Debian Stretch and
-  Debian-provided GCC cross-compilers.
-- riscv64 targets use Debian Buster and a Debian-provided GCC
-  cross-compiler.
+For most Linux targets, CPython and its dependencies are built with a prebuilt
+LLVM toolchain against a target sysroot. The sysroot provides glibc and headers
+from an older Debian release, allowing the resulting distributions to run on
+Linux systems with older glibc versions. The sysroot depends on the target
+architecture.
+
+- x86-64 targets use a Debian Jessie sysroot.
+- aarch64 targets and most other cross-compiled targets use Debian Stretch
+  sysroots.
+- riscv64 uses a Debian Buster sysroot.
+
+These sysroots keep the target libraries and headers independent of the
+Debian 13 build environment. Musl targets use their own target libc instead.
 
 The selected toolchain is used to build Python's dependencies (OpenSSL,
 ncurses, libedit, SQLite, etc.). Finally, Python itself is built.

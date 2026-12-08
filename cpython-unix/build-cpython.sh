@@ -690,6 +690,18 @@ if [ -n "${CROSS_COMPILING}" ]; then
         CONFIGURE_FLAGS="${CONFIGURE_FLAGS} ac_cv_working_tzset=yes"
     fi
 
+    # Musl reports only the currently mapped portion of the main thread's
+    # stack. Cross-compilation prevents configure from detecting this, so
+    # have CPython use the process stack limit when setting recursion limits.
+    # TODO: Check whether Python 3.16 needs these settings when updating to its next release.
+    if [[ "${TARGET_TRIPLE}" == *-linux-musl && "${PYTHON_MAJMIN_VERSION}" = "3.15" ]]; then
+        CONFIGURE_FLAGS="${CONFIGURE_FLAGS} ac_cv_unreliable_pthread_getattr_np=yes"
+        # Musl also defaults new threads to 128 KiB stacks. Match CPython's
+        # native configure check, which sets the executable's stack size.
+        LDFLAGS="${LDFLAGS} -Wl,-z,stack-size=1048576"
+        CFLAGS="${CFLAGS} -D_Py_LINKER_THREAD_STACK_SIZE=1048576"
+    fi
+
     # Also, it cannot detect whether the compiler supports -pthread or
     # not, and conservatively defaults to no, which is not the right
     # default on relatively modern compilers.

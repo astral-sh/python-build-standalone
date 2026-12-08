@@ -104,13 +104,15 @@ Visual Studio 2022 (or later) is required. For `x86_64-pc-windows-msvc`
 targets, use Visual Studio 2026 when building CPython 3.15 or newer. The
 `i686-pc-windows-msvc` and `aarch64-pc-windows-msvc` targets continue
 to use Visual Studio 2022.
-A compatible Windows SDK is required (10.0.26100.0 as of CPython 3.10).
+A compatible Windows SDK is required. The default version is `10.0.26100.0`.
+Override it with `--windows-sdk-version`.
 `git.exe` must be on `PATH` to apply source patches.
 Cygwin must be installed with the `autoconf`, `automake`, `libtool`,
 and `make` packages, which are required to build `libffi`.
 
-Building can be done from the `x64 Native Tools Command Prompt`, by calling
-the vcvars batch file, or by adjusting the `PATH` and environment variables.
+The build script locates the selected Visual Studio installation and
+initializes the compiler environment for the selected target architecture
+and VC toolset.
 
 You will need to specify the path to `sh.exe` from Cygwin:
 
@@ -118,9 +120,14 @@ You will need to specify the path to `sh.exe` from Cygwin:
 $ uv run --no-dev build.py --sh c:\cygwin\bin\sh.exe
 ```
 
-When using a version of Visual Studio other than 2022, the version must
-be specified with the `--vs` option. For example, to build CPython 3.15
-with Visual Studio 2026:
+The `--vs`, `--platform-toolset`, and `--vc-tools-version` options override
+the default Visual Studio version, platform toolset, and MSVC tools version.
+The Visual Studio version defaults to `2022`. The MSVC version or version
+prefix is passed to `vcvarsall.bat`. The selected Visual Studio installation
+must provide the chosen toolset and tools version.
+
+For example, to build x86-64 CPython 3.15 with Visual Studio 2026 and its
+default toolset and tools version:
 
 ```
 $ uv run --no-dev build.py --sh c:\cygwin\bin\sh.exe --vs 2026 --python cpython-3.15
@@ -138,5 +145,5 @@ the debug C runtime (`ucrtbased.dll` and `vcruntime*d.dll`). That
 runtime ships with Visual Studio and [is not redistributable](https://learn.microsoft.com/en-us/cpp/windows/determining-which-dlls-to-redistribute),
 so a debug distribution only runs on a machine with Visual Studio installed.
 
-To build a 32-bit x86 binary, simply use an
-`x86 Native Tools Command Prompt` instead of `x64`.
+To select a different target architecture, use `--target-triple`, for example
+`i686-pc-windows-msvc` for 32-bit x86.

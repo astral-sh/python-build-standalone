@@ -245,7 +245,7 @@ $(OUTDIR)/sqlite-$(SQLITE_VERSION)-$(PACKAGE_SUFFIX).tar: $(PYTHON_DEP_DEPENDS) 
 TCL_DEPENDS = \
     $(PYTHON_DEP_DEPENDS) \
     $(HERE)/build-tcl.sh \
-    $(OUTDIR)/zlib-$(ZLIB_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(OUTDIR)/zlib-ng-$(ZLIB_NG_VERSION)-$(PACKAGE_SUFFIX).tar \
     $(NULL)
 
 $(OUTDIR)/tcl-$(TCL_VERSION)-$(PACKAGE_SUFFIX).tar: $(TCL_DEPENDS)
@@ -287,9 +287,6 @@ $(OUTDIR)/xtrans-$(XTRANS_VERSION)-$(PACKAGE_SUFFIX).tar: $(PYTHON_DEP_DEPENDS) 
 $(OUTDIR)/xz-$(XZ_VERSION)-$(PACKAGE_SUFFIX).tar: $(PYTHON_DEP_DEPENDS) $(HERE)/build-xz.sh
 	$(RUN_BUILD) --docker-image $(DOCKER_IMAGE_BUILD) xz
 
-$(OUTDIR)/zlib-$(ZLIB_VERSION)-$(PACKAGE_SUFFIX).tar: $(PYTHON_DEP_DEPENDS) $(HERE)/build-zlib.sh
-	$(RUN_BUILD) --docker-image $(DOCKER_IMAGE_BUILD) zlib
-
 $(OUTDIR)/zlib-ng-$(ZLIB_NG_VERSION)-$(PACKAGE_SUFFIX).tar: $(PYTHON_DEP_DEPENDS) $(HERE)/build-zlib-ng.sh
 	$(RUN_BUILD) --docker-image $(DOCKER_IMAGE_BUILD) zlib-ng
 
@@ -330,7 +327,7 @@ PYTHON_DEPENDS_$(1) := \
     $$(if $$(NEED_TK),$$(OUTDIR)/tk-$$(TK_VERSION)-$$(PACKAGE_SUFFIX).tar) \
     $$(if $$(NEED_UUID),$$(OUTDIR)/uuid-$$(UUID_VERSION)-$$(PACKAGE_SUFFIX).tar) \
     $$(if $$(NEED_XZ),$$(OUTDIR)/xz-$$(XZ_VERSION)-$$(PACKAGE_SUFFIX).tar) \
-    $$(if $$(NEED_ZLIB),$$(OUTDIR)/zlib-$$(ZLIB_VERSION)-$$(PACKAGE_SUFFIX).tar) \
+    $$(if $$(NEED_ZLIB_NG),$$(OUTDIR)/zlib-ng-$$(ZLIB_NG_VERSION)-$$(PACKAGE_SUFFIX).tar) \
     $$(if $$(NEED_ZSTD),$$(OUTDIR)/zstd-$$(ZSTD_VERSION)-$$(PACKAGE_SUFFIX).tar) \
     $$(NULL)
 

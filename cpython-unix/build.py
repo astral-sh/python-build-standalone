@@ -1206,7 +1206,6 @@ def main():
             "xorgproto",
             "xtrans",
             "xz",
-            "zlib",
             "zlib-ng",
             "zstd",
         ):
@@ -1214,7 +1213,7 @@ def main():
                 "host" if action in ("gperf", "m4", "patchelf", "pkgconf") else "deps"
             )
             extra_archives = {
-                "tcl": {"zlib"},
+                "tcl": {"zlib-ng"},
             }.get(action)
 
             simple_build(
@@ -1328,7 +1327,7 @@ def main():
             )
 
         elif action == "tk":
-            extra_archives = {"tcl", "zlib"}
+            extra_archives = {"tcl", "zlib-ng"}
             if not host_platform.startswith("macos_"):
                 extra_archives |= {
                     "expat",

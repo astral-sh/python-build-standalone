@@ -124,6 +124,7 @@ aarch64-apple-darwin:
     - tk
     - uuid
     - xz
+    - zlib-ng
     - zstd
   openssl_target: darwin64-arm64-cc
 
@@ -198,7 +199,7 @@ aarch64-unknown-linux-gnu:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux-aarch64
   # Blocked on:
@@ -273,7 +274,7 @@ armv7-unknown-linux-gnueabi:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux-armv4
 
@@ -345,7 +346,7 @@ armv7-unknown-linux-gnueabihf:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux-armv4
 
@@ -413,7 +414,7 @@ loongarch64-unknown-linux-gnu:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux64-loongarch64
 
@@ -482,7 +483,7 @@ ppc64le-unknown-linux-gnu:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux-ppc64le
 
@@ -553,7 +554,7 @@ riscv64-unknown-linux-gnu:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux64-riscv64
 
@@ -623,7 +624,7 @@ s390x-unknown-linux-gnu:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux64-s390x
 
@@ -680,6 +681,7 @@ x86_64-apple-darwin:
     - tk
     - uuid
     - xz
+    - zlib-ng
     - zstd
   openssl_target: darwin64-x86_64-cc
 
@@ -751,7 +753,7 @@ x86_64-unknown-linux-gnu:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux-x86_64
   bolt_capable: true
@@ -825,7 +827,7 @@ x86_64_v2-unknown-linux-gnu:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux-x86_64
   bolt_capable: true
@@ -899,7 +901,7 @@ x86_64_v3-unknown-linux-gnu:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux-x86_64
   bolt_capable: true
@@ -975,7 +977,7 @@ x86_64_v4-unknown-linux-gnu:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux-x86_64
   bolt_capable: true
@@ -1039,7 +1041,7 @@ x86_64-unknown-linux-musl:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux-x86_64
 
@@ -1103,7 +1105,7 @@ x86_64_v2-unknown-linux-musl:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux-x86_64
 
@@ -1167,7 +1169,7 @@ x86_64_v3-unknown-linux-musl:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux-x86_64
 
@@ -1233,7 +1235,7 @@ x86_64_v4-unknown-linux-musl:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux-x86_64
 
@@ -1297,6 +1299,6 @@ aarch64-unknown-linux-musl:
     - uuid
     - xorgproto
     - xz
-    - zlib
+    - zlib-ng
     - zstd
   openssl_target: linux-aarch64

@@ -443,6 +443,11 @@ POLICIES: dict[str, Policy] = {
         r"v(?P<version>[0-9.]+)",
         artifact_name="zlib-{version}.tar.gz",
     ),
+    "zlib-ng": github_policy(
+        "zlib-ng/zlib-ng",
+        r"(?P<version>[0-9.]+)",
+        artifact_url="https://github.com/zlib-ng/zlib-ng/archive/refs/tags/{tag}.tar.gz",
+    ),
     "zstd": github_policy(
         "meta/zstd",
         r"v(?P<version>[0-9.]+)",

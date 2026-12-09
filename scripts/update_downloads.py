@@ -464,7 +464,7 @@ UNSUPPORTED: dict[str, str] = {
     "tk-windows-bin-904": "commit-pinned CPython binary dependency",
     "tk-windows-bin-8615": "commit-pinned CPython binary dependency",
     "uuid": "inactive upstream project",
-    "zlib-ng": "CPython source-deps snapshot must follow the upstream release",
+    "zlib-ng-windows": "Windows dependency requires CPython project compatibility",
 }
 
 

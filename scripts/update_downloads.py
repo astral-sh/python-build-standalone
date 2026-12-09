@@ -443,6 +443,11 @@ POLICIES: dict[str, Policy] = {
         r"v(?P<version>[0-9.]+)",
         artifact_name="zlib-{version}.tar.gz",
     ),
+    "zlib-ng": github_policy(
+        "zlib-ng/zlib-ng",
+        r"(?P<version>[0-9.]+)",
+        artifact_url="https://github.com/zlib-ng/zlib-ng/archive/refs/tags/{tag}.tar.gz",
+    ),
     "zstd": github_policy(
         "meta/zstd",
         r"v(?P<version>[0-9.]+)",
@@ -464,7 +469,6 @@ UNSUPPORTED: dict[str, str] = {
     "tk-windows-bin-904": "commit-pinned CPython binary dependency",
     "tk-windows-bin-8615": "commit-pinned CPython binary dependency",
     "uuid": "inactive upstream project",
-    "zlib-ng": "CPython source-deps snapshot must follow the upstream release",
 }
 
 

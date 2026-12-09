@@ -13,6 +13,11 @@ tar -xf "${ZLIB_NG_VERSION}.tar.gz"
 
 pushd "zlib-ng-${ZLIB_NG_VERSION}"
 
+# set CHOST when cross-compiling on Linux
+if [[ "${PYBUILD_PLATFORM}" = linux_* && -n "${CROSS_COMPILING}" ]]; then
+    export CHOST="${TARGET_TRIPLE}"
+fi
+
 # --without-crc32-vx is needed to build for s390x with -march=z10
 # SIMD instructions require z13+
 # See https://bugs.debian.org/cgi-bin/bugreport.cgi?bug=1132458

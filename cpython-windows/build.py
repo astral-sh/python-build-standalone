@@ -1315,8 +1315,7 @@ def build_cpython(
         bzip2_path = td / f"bzip2-{DOWNLOADS['bzip2']['version']}"
         tcltk_commit = DOWNLOADS[tk_bin_entry]["git_commit"]
         tcltk_path = td / f"cpython-bin-deps-{tcltk_commit}"
-        zlib_prefix = "cpython-source-deps-" if zlib_entry == "zlib-ng" else ""
-        zlib_path = td / f"{zlib_prefix}{zlib_entry}-{DOWNLOADS[zlib_entry]['version']}"
+        zlib_path = td / f"{zlib_entry}-{DOWNLOADS[zlib_entry]['version']}"
         dependency_paths = {
             "bz2Dir": bzip2_path,
             "tcltkDir": tcltk_path / build_directory,

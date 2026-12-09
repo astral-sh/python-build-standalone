@@ -522,9 +522,9 @@
         "license_file": "LICENSE.zlib.txt"
     },
     "zlib-ng": {
-        "url": "https://github.com/python/cpython-source-deps/archive/refs/tags/zlib-ng-2.2.4.tar.gz",
-        "size": 2415819,
-        "sha256": "00bbd88709bc416cb96160ab61d3e1c8f76e106799af7328d0fe434dc7dd5004",
+        "url": "https://github.com/zlib-ng/zlib-ng/archive/refs/tags/2.2.4.tar.gz",
+        "size": 2415754,
+        "sha256": "a73343c3093e5cdc50d9377997c3815b878fd110bf6511c2c7759f2afb90f5a3",
         "version": "2.2.4",
         "library_names": [
             "z"

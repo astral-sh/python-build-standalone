@@ -133,50 +133,7 @@ avoid GPL licensing requirements of `readline`.)
 
 ## References to Build-Time Paths
 
-The built Python distribution captures some absolute paths and other
-build-time configuration in a handful of files:
-
-- In a `_sysconfigdata_*.py` file in the standard library. e.g.
-  `lib/python3.10/_sysconfigdata__linux_x86_64-linux-gnu.py`.
-- In a `Makefile` under a `config-*` directory in the standard library.
-  e.g. `lib/python3.10/config-3.10-x86_64-linux-gnu/Makefile`.
-- In python-build-standalone's metadata file `PYTHON.json` (mostly
-  reflected values from `_sysconfigdata_*.py`).
-
-Each of these serves a different use case. But the general theme is various
-aspects of the Python distribution attempt to capture how Python was built.
-The most common use of these values is to facilitate compiling or linking
-other software against this Python build. For example, the `_sysconfigdata*`
-module is loaded by the [sysconfig](https://docs.python.org/3/library/sysconfig.html)
-module. `sysconfig` in turn is used by packaging tools like `setuptools`
-and `pip` to figure out how to invoke a compiler for e.g. compiling C
-extensions from source.
-
-When installed by [uv](https://docs.astral.sh/uv/), these absolute
-paths are fixed up to point to the actual location on your system where
-the distribution was installed, so **this quirk generally does not
-affect uv users**. The third-party tool [sysconfigpatcher](https://github.com/bluss/sysconfigpatcher) also does this and might
-be helpful to use or reference if you are installing these distributions
-on your own.
-
-In particular, you may see references to our install-time paths on the
-build infrastructure, e.g., `/build` and `/install` on Linux, a
-particular SDK in `/Applications/Xcode.app` on macOS, and temporary
-directories on Windows.
-
-Also, Python reports the compiler and flags in use, just in case it is
-needed to make binary-compatible extensions. On Linux, for instance, we
-use our own builds of Clang and potentially some flags (warnings,
-optimizations, locations of the build environment) that do not work or
-apply in other environments. We try to configure Python to remove
-unneeded flags and absolute paths to files in the build environment.
-references to build-time paths. Python's `sysconfig` system requires
-listing a compiler, so we leave it set to `clang` without the absolute
-path, but you should be able to use another compiler like `gcc` to
-compile extensions, too.
-
-If there is a build time normalization that you think should be performed to
-make distributions more portable, please file a GitHub issue.
+See [References to Build-Time Paths](using-directly.md#references-to-build-time-paths) in Direct use.
 
 <a id="quirk-former"></a>
 

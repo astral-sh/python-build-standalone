@@ -1207,6 +1207,7 @@ def main():
             "xtrans",
             "xz",
             "zlib",
+            "zlib-ng",
             "zstd",
         ):
             tools_path = (

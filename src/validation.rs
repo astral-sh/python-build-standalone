@@ -561,11 +561,6 @@ static DARWIN_ALLOWED_DYLIBS: Lazy<Vec<MachOAllowedDylib>> = Lazy::new(|| {
                 max_compatibility_version: "1.0.0".try_into().unwrap(),
                 required: true,
             },
-            MachOAllowedDylib {
-                name: "/usr/lib/libz.1.dylib".to_string(),
-                max_compatibility_version: "1.0.0".try_into().unwrap(),
-                required: true,
-            },
         ]
         .to_vec()
 });

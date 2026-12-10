@@ -85,32 +85,33 @@ SIGNABLE_MACHO_TYPES = {
     MachOFileType.DYNAMIC_LIBRARY,
     MachOFileType.BUNDLE,
 }
+THIN_MACHO_MAGIC = {
+    b"\xce\xfa\xed\xfe": "<",
+    b"\xcf\xfa\xed\xfe": "<",
+    b"\xfe\xed\xfa\xce": ">",
+    b"\xfe\xed\xfa\xcf": ">",
+}
+FAT_MACHO_MAGIC = {
+    b"\xca\xfe\xba\xbe": (">", "I", 20),
+    b"\xbe\xba\xfe\xca": ("<", "I", 20),
+    b"\xca\xfe\xba\xbf": (">", "Q", 32),
+    b"\xbf\xba\xfe\xca": ("<", "Q", 32),
+}
 
 
 def macho_filetypes(data: bytes) -> set[MachOFileType]:
     """Collect file types across Mach-O slices. Non-Mach-O data yields an empty set."""
-    thin = {
-        b"\xce\xfa\xed\xfe": "<",
-        b"\xcf\xfa\xed\xfe": "<",
-        b"\xfe\xed\xfa\xce": ">",
-        b"\xfe\xed\xfa\xcf": ">",
-    }
-    if data[:4] in thin and len(data) >= 16:
-        filetype = struct.unpack_from(thin[data[:4]] + "I", data, 12)[0]
+    magic = data[:4]
+    if magic in THIN_MACHO_MAGIC and len(data) >= 16:
+        filetype = struct.unpack_from(THIN_MACHO_MAGIC[magic] + "I", data, 12)[0]
         try:
             return {MachOFileType(filetype)}
         except ValueError:
             # Keep non-executable slices visible when checking entitlements.
             return {MachOFileType.OTHER}
-    fat = {
-        b"\xca\xfe\xba\xbe": (">", "I", 20),
-        b"\xbe\xba\xfe\xca": ("<", "I", 20),
-        b"\xca\xfe\xba\xbf": (">", "Q", 32),
-        b"\xbf\xba\xfe\xca": ("<", "Q", 32),
-    }
-    if data[:4] not in fat or len(data) < 8:
+    if magic not in FAT_MACHO_MAGIC or len(data) < 8:
         return set()
-    endian, width, record_size = fat[data[:4]]
+    endian, width, record_size = FAT_MACHO_MAGIC[magic]
     count = struct.unpack_from(endian + "I", data, 4)[0]
     if len(data) < 8 + count * record_size:
         return set()
@@ -246,6 +247,16 @@ def assemble(members: list[Member], binaries: dict[str, bytes], output: Path) ->
     )
 
 
+def tar_metadata(info: tarfile.TarInfo) -> dict[str, object]:
+    """Collect member metadata independent of how the TAR headers encode it."""
+    fields = info.get_info()
+    del fields["chksum"]
+    # tarfile has already applied these PAX overrides to the member fields.
+    overrides = {"path", "linkpath", "size", "mtime", "uid", "gid", "uname", "gname"}
+    extra = {k: v for k, v in info.pax_headers.items() if k not in overrides}
+    return {**fields, "pax_headers": extra}
+
+
 def check(before: list[Member], binaries: dict[str, bytes], assembled: Path) -> None:
     """Check every member's bytes and metadata against its expected replacement."""
     after = read_archive(assembled)
@@ -253,26 +264,13 @@ def check(before: list[Member], binaries: dict[str, bytes], assembled: Path) -> 
         raise ValueError("Archive member count changed")
     for original, actual in zip(before, after, strict=True):
         expected_data = binaries.get(original.info.name, original.data)
-        expected_info = original.info.get_info()
-        actual_info = actual.info.get_info()
-        # TAR header checksums depend on the header encoding, not its metadata.
-        del expected_info["chksum"], actual_info["chksum"]
+        expected_info = tar_metadata(original.info)
         if expected_data is not None:
             expected_info["size"] = len(expected_data)
-        if actual.data != expected_data or actual_info != expected_info:
+        if actual.data != expected_data or tar_metadata(actual.info) != expected_info:
             raise ValueError(
                 f"Archive member changed unexpectedly: {original.info.name}"
             )
-        # These PAX fields are already reflected in the metadata checked above.
-        fields = {"path", "linkpath", "size", "mtime", "uid", "gid", "uname", "gname"}
-        expected_pax = {
-            k: v for k, v in original.info.pax_headers.items() if k not in fields
-        }
-        actual_pax = {
-            k: v for k, v in actual.info.pax_headers.items() if k not in fields
-        }
-        if actual_pax != expected_pax:
-            raise ValueError(f"Archive extended metadata changed: {original.info.name}")
     if assembled.with_name(f"{assembled.name}.sha256").read_text().split() != [
         sha256(assembled),
         assembled.name,

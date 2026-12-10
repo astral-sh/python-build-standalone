@@ -61,6 +61,8 @@ const ELF_ALLOWED_LIBRARIES: &[&str] = &[
     "libc.so.6",
     "libdl.so.2",
     "libm.so.6",
+    "libcrypto.so.3",
+    "libssl.so.3",
     "libpthread.so.0",
     "librt.so.1",
     "libutil.so.1",
@@ -349,6 +351,16 @@ static ELF_ALLOWED_LIBRARIES_BY_MODULE: Lazy<HashMap<&'static str, Vec<&'static 
 
 static DARWIN_ALLOWED_DYLIBS: Lazy<Vec<MachOAllowedDylib>> = Lazy::new(|| {
     [
+            MachOAllowedDylib {
+                name: "@rpath/libcrypto.3.dylib".to_string(),
+                max_compatibility_version: "3.0.0".try_into().unwrap(),
+                required: false,
+            },
+            MachOAllowedDylib {
+                name: "@rpath/libssl.3.dylib".to_string(),
+                max_compatibility_version: "3.0.0".try_into().unwrap(),
+                required: false,
+            },
             MachOAllowedDylib {
                 name: "@rpath/libpython3.10.dylib".to_string(),
                 max_compatibility_version: "3.10.0".try_into().unwrap(),
@@ -683,6 +695,19 @@ const DEPENDENCY_PACKAGE_SYMBOLS: &[&str] = &[
     "lzma_index_init",
     "lzma_stream_encoder",
 ];
+
+// The bundled OpenSSL libraries export their public API for extension modules.
+fn is_bundled_openssl_library(path: &Path) -> bool {
+    matches!(
+        path.to_str(),
+        Some(
+            "python/install/lib/libcrypto.so.3"
+                | "python/install/lib/libssl.so.3"
+                | "python/install/lib/libcrypto.3.dylib"
+                | "python/install/lib/libssl.3.dylib"
+        )
+    )
+}
 
 // TODO(geofft): Conditionally prohibit these exported symbols
 // everywhere except libtcl and libtk. This should be a hashmap
@@ -1263,6 +1288,7 @@ fn validate_elf<Elf: FileHeader<Endian = Endianness>>(
                     // Non-local symbols belonging to dependencies should have hidden visibility
                     // to prevent them from being exported.
                     if DEPENDENCY_PACKAGE_SYMBOLS.contains(&name.as_ref())
+                        && !is_bundled_openssl_library(path)
                         && !(name == "winstr"
                             && path == Path::new("python/install/lib").join(NCURSESW_SONAME))
                         && matches!(symbol.st_bind(), STB_GLOBAL | STB_WEAK)
@@ -1556,6 +1582,7 @@ fn validate_macho<Mach: MachHeader<Endian = Endianness>>(
                         };
 
                         if DEPENDENCY_PACKAGE_SYMBOLS.contains(&search_name)
+                            && !is_bundled_openssl_library(path)
                             && scope == SymbolScope::Dynamic
                         {
                             context.errors.push(format!(

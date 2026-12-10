@@ -272,9 +272,6 @@ _gdbm:
     - gdbm
 
 _hashlib:
-  # statically link both _hashlib and _ssl so they use the same OpenSSL
-  # See https://github.com/astral-sh/python-build-standalone/issues/1493
-  build-mode: static
   sources:
     - _hashopenssl.c
   includes-deps:
@@ -546,7 +543,6 @@ _sre:
   setup-enabled: true
 
 _ssl:
-  build-mode: static
   sources:
     - _ssl.c
   includes-deps:

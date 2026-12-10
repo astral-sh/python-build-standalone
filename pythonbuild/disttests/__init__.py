@@ -51,7 +51,6 @@ class TestPythonInterpreter(unittest.TestCase):
         self.assertIn("_io", sys.builtin_module_names)
         for name in (
             "math",
-            "_ssl",
             "_sqlite3",
             "_curses",
             "_curses_panel",
@@ -66,6 +65,11 @@ class TestPythonInterpreter(unittest.TestCase):
                     self.assertIsInstance(
                         spec.loader, importlib.machinery.ExtensionFileLoader
                     )
+
+        # OpenSSL must have one copy across these extensions.
+        for name in ("_ssl", "_hashlib"):
+            with self.subTest(module=name):
+                self.assertIn(name, sys.builtin_module_names)
 
     @unittest.skipUnless(os.name == "nt", "Windows executable names")
     def test_windows_executables(self):

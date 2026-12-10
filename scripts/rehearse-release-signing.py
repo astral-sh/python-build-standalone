@@ -25,7 +25,7 @@ from dataclasses import dataclass
 from enum import Enum
 from pathlib import Path
 
-SUPPLIER_DLLS = {"python/vcruntime140.dll", "python/vcruntime140_1.dll"}
+VENDORED_DLLS = {"python/vcruntime140.dll", "python/vcruntime140_1.dll"}
 PIP_LAUNCHER_TEMPLATES = {
     f"python/Lib/site-packages/pip/_vendor/distlib/{name}.exe"
     for name in ("t32", "t64", "t64-arm", "w32", "w64", "w64-arm")
@@ -143,7 +143,7 @@ def native_members(members: list[Member], system: str) -> dict[str, bytes]:
     if system == "windows":
         # Keep the Microsoft signatures on the redistributable runtime.
         # pip appends script data to these templates when it builds launchers.
-        for name in SUPPLIER_DLLS | PIP_LAUNCHER_TEMPLATES:
+        for name in VENDORED_DLLS | PIP_LAUNCHER_TEMPLATES:
             binaries.pop(name, None)
         if any(
             Path(name).suffix.lower() not in {".exe", ".dll", ".pyd"}
@@ -182,7 +182,7 @@ def python_executables(binaries: dict[str, bytes]) -> list[str]:
 
 
 def prepare(
-    archive: Path, system: str, output: Path, suppliers: Path | None = None
+    archive: Path, system: str, output: Path, vendored_dlls: Path | None = None
 ) -> None:
     """Extract only native code, retaining paths used by the shared signing actions."""
     members = read_archive(archive)
@@ -194,15 +194,15 @@ def prepare(
         with path.open("xb") as dest:
             dest.write(data)
         path.chmod(0o755)
-    if suppliers is not None and system == "windows":
-        suppliers.mkdir(parents=True)
+    if vendored_dlls is not None and system == "windows":
+        vendored_dlls.mkdir(parents=True)
         for member in members:
-            if member.info.name in SUPPLIER_DLLS:
+            if member.info.name in VENDORED_DLLS:
                 if member.data is None:
                     raise ValueError(
-                        f"Expected a regular supplier DLL: {member.info.name}"
+                        f"Expected a regular vendored DLL: {member.info.name}"
                     )
-                (suppliers / Path(member.info.name).name).write_bytes(member.data)
+                (vendored_dlls / Path(member.info.name).name).write_bytes(member.data)
     if github_output := os.environ.get("GITHUB_OUTPUT"):
         with Path(github_output).open("a", encoding="utf-8") as file:
             file.write(f"executables={json.dumps(python_executables(binaries))}\n")
@@ -291,14 +291,16 @@ def main() -> None:
         command.add_argument("archive", type=Path)
         if name == "prepare":
             command.add_argument(
-                "--suppliers", type=Path, help="Stage preserved DLLs for trust checks"
+                "--vendored-dlls",
+                type=Path,
+                help="Stage vendored DLLs for signature verification",
             )
         else:
             command.add_argument("signed", type=Path)
         command.add_argument("output_dir", type=Path)
     args = parser.parse_args()
     if args.command == "prepare":
-        prepare(args.archive, args.system, args.output_dir, args.suppliers)
+        prepare(args.archive, args.system, args.output_dir, args.vendored_dlls)
         return
 
     members = read_archive(args.archive)

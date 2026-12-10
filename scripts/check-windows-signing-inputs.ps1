@@ -1,6 +1,6 @@
 param(
     [Parameter(Mandatory)][string] $Unsigned,
-    [Parameter(Mandatory)][string] $Suppliers
+    [Parameter(Mandatory)][string] $VendoredDlls
 )
 
 $ErrorActionPreference = 'Stop'
@@ -15,7 +15,7 @@ $subjects = @(
     'CN=Microsoft Windows Software Compatibility Publisher, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
     'CN=Microsoft Corporation, O=Microsoft Corporation, L=Redmond, S=Washington, C=US'
 )
-foreach ($file in (Get-ChildItem -LiteralPath $Suppliers -File -Force)) {
+foreach ($file in (Get-ChildItem -LiteralPath $VendoredDlls -File -Force)) {
     $signature = Get-AuthenticodeSignature -LiteralPath $file.FullName
     if ($signature.Status -ne 'Valid' -or $signature.SignatureType -ne 'Authenticode' -or
         $null -eq $signature.TimeStamperCertificate -or $signature.SignerCertificate.Subject -notin $subjects) {

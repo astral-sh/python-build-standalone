@@ -88,13 +88,13 @@ jobs:
           gh release verify-asset -- "$RELEASE_TAG" "original/$archive"
       - name: Reassemble without signing
         run: |
-          uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" --suppliers suppliers
+          uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" --vendored-dlls vendored-dlls
           uv run --locked scripts/rehearse-release-signing.py assemble "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" assembled
       - &check-publishers
         name: Check Windows publishers before signing
         if: matrix.system == 'windows'
         shell: pwsh
-        run: ./scripts/check-windows-signing-inputs.ps1 -Unsigned "unsigned/$env:TARGET" -Suppliers suppliers
+        run: ./scripts/check-windows-signing-inputs.ps1 -Unsigned "unsigned/$env:TARGET" -VendoredDlls vendored-dlls
       - &smoke-test
         name: Exercise assembled Python
         run: |
@@ -138,7 +138,7 @@ jobs:
       - *download-release
       - name: Prepare native code
         id: prepare
-        run: uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" --suppliers suppliers
+        run: uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" --vendored-dlls vendored-dlls
       - *check-publishers
       - name: Sign and notarize macOS binaries
         if: matrix.system == 'macos'

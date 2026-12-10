@@ -5,9 +5,7 @@ on:
     paths:
       - .github/workflows/rehearse-release-signing.yml
       - scripts/rehearse-release-signing.py*
-      - scripts/smoke-test-signed-python.py
-      - pyproject.toml
-      - uv.lock
+      - scripts/smoke-test-signed-python.py*
       - scripts/cpython-entitlements.plist
       - scripts/check-windows-signing-inputs.ps1
   workflow_dispatch:
@@ -69,10 +67,12 @@ jobs:
       SYSTEM: ${{ matrix.system }}
       PYTHON_BINARY: ${{ matrix.python }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - &setup-uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
         with:
           version: latest-known
           require-checksums: true
@@ -86,10 +86,12 @@ jobs:
           archive="cpython-${PYTHON_VERSION}+${RELEASE_TAG}-${TARGET}-install_only_stripped.tar.gz"
           gh release download --dir original --pattern "$archive" -- "$RELEASE_TAG"
           gh release verify-asset -- "$RELEASE_TAG" "original/$archive"
+      - &prepare
+        name: Prepare native code
+        id: prepare
+        run: uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" --vendored-dlls vendored-dlls
       - name: Reassemble without signing
-        run: |
-          uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" --vendored-dlls vendored-dlls
-          uv run --locked scripts/rehearse-release-signing.py assemble "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" assembled
+        run: uv run --locked scripts/rehearse-release-signing.py assemble "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" assembled
       - &check-windows-inputs
         name: Check Windows signing inputs
         if: matrix.system == 'windows'
@@ -100,7 +102,7 @@ jobs:
         run: |
           mkdir installed
           uv run --no-project --python 3.13 python -m tarfile -e assembled/*.tar.gz installed --filter data
-          uv export --locked --only-group signing-smoke --output-file smoke-requirements.txt
+          uv export --locked --script scripts/smoke-test-signed-python.py --output-file smoke-requirements.txt
           "installed/python/$PYTHON_BINARY" -I scripts/smoke-test-signed-python.py smoke-requirements.txt
 
   sign:
@@ -126,19 +128,11 @@ jobs:
       TARGET: ${{ matrix.target }}
       SYSTEM: ${{ matrix.system }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: latest-known
-          require-checksums: true
-          enable-cache: false
+      - *checkout
+      - *setup-uv
       # The smoke test runs third-party code. Fetch a fresh attested signing input.
       - *download-release
-      - name: Prepare native code
-        id: prepare
-        run: uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" --vendored-dlls vendored-dlls
+      - *prepare
       - *check-windows-inputs
       - name: Sign and notarize macOS binaries
         if: matrix.system == 'macos'
@@ -203,14 +197,8 @@ jobs:
       SYSTEM: ${{ matrix.system }}
       PYTHON_BINARY: ${{ matrix.python }}
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        with:
-          version: latest-known
-          require-checksums: true
-          enable-cache: false
+      - *checkout
+      - *setup-uv
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           # An empty selector would download every artifact in the run.

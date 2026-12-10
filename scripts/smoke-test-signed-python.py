@@ -1,3 +1,10 @@
+# /// script
+# requires-python = ">=3.11"
+# dependencies = ["cffi==2.1.1"]
+#
+# [tool.uv]
+# no-build = true
+# ///
 """Exercise an assembled Python's native modules, callbacks, venv, and pip."""
 
 import ctypes

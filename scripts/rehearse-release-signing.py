@@ -22,6 +22,7 @@ import re
 import struct
 import tarfile
 from dataclasses import dataclass
+from enum import Enum
 from pathlib import Path
 
 SUPPLIER_DLLS = {"python/vcruntime140.dll", "python/vcruntime140_1.dll"}
@@ -70,8 +71,24 @@ def read_archive(path: Path) -> list[Member]:
     return members
 
 
-def macho_filetypes(data: bytes) -> set[int]:
-    """Read the Mach-O file types from a thin or universal binary's headers."""
+class MachOFileType(Enum):
+    """Mach-O header file types relevant to signing, from mach-o/loader.h."""
+
+    EXECUTABLE = 2  # MH_EXECUTE
+    DYNAMIC_LIBRARY = 6  # MH_DYLIB
+    BUNDLE = 8  # MH_BUNDLE
+    OTHER = None
+
+
+SIGNABLE_MACHO_TYPES = {
+    MachOFileType.EXECUTABLE,
+    MachOFileType.DYNAMIC_LIBRARY,
+    MachOFileType.BUNDLE,
+}
+
+
+def macho_filetypes(data: bytes) -> set[MachOFileType]:
+    """Collect file types across Mach-O slices. Non-Mach-O data yields an empty set."""
     thin = {
         b"\xce\xfa\xed\xfe": "<",
         b"\xcf\xfa\xed\xfe": "<",
@@ -79,7 +96,12 @@ def macho_filetypes(data: bytes) -> set[int]:
         b"\xfe\xed\xfa\xcf": ">",
     }
     if data[:4] in thin and len(data) >= 16:
-        return {struct.unpack_from(thin[data[:4]] + "I", data, 12)[0]}
+        filetype = struct.unpack_from(thin[data[:4]] + "I", data, 12)[0]
+        try:
+            return {MachOFileType(filetype)}
+        except ValueError:
+            # Keep non-executable slices visible when checking entitlements.
+            return {MachOFileType.OTHER}
     fat = {
         b"\xca\xfe\xba\xbe": (">", "I", 20),
         b"\xbe\xba\xfe\xca": ("<", "I", 20),
@@ -104,8 +126,7 @@ def macho_filetypes(data: bytes) -> set[int]:
 def is_native(data: bytes, system: str) -> bool:
     """Recognize loadable Mach-O images or PE images, independent of filenames."""
     if system == "macos":
-        # MH_EXECUTE, MH_DYLIB, and MH_BUNDLE. Object files are not signed.
-        return bool(macho_filetypes(data) & {2, 6, 8})
+        return bool(macho_filetypes(data) & SIGNABLE_MACHO_TYPES)
     if data[:2] != b"MZ" or len(data) < 64:
         return False
     offset = struct.unpack_from("<I", data, 60)[0]
@@ -156,7 +177,7 @@ def python_executables(binaries: dict[str, bytes]) -> list[str]:
         name
         for name, data in binaries.items()
         if re.fullmatch(r"python/bin/python3(?:\.\d+)?t?d?", name)
-        and macho_filetypes(data) == {2}
+        and macho_filetypes(data) == {MachOFileType.EXECUTABLE}
     )
 
 

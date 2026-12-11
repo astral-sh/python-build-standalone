@@ -15,7 +15,7 @@ use {
             PT_GNU_RELRO, PT_GNU_STACK, PT_LOAD, PT_NOTE, SHN_UNDEF, STB_GLOBAL, STB_WEAK,
             STV_DEFAULT, STV_HIDDEN,
         },
-        macho::{LC_CODE_SIGNATURE, MH_OBJECT, MH_TWOLEVEL, MachHeader32, MachHeader64},
+        macho::{LC_CODE_SIGNATURE, MH_DYLIB, MH_OBJECT, MH_TWOLEVEL, MachHeader32, MachHeader64},
         read::{
             elf::{Dyn, FileHeader, ProgramHeader, SectionHeader, Sym},
             macho::{LoadCommandVariant, MachHeader, Nlist, Section, Segment},
@@ -1607,11 +1607,17 @@ fn validate_macho<Mach: MachHeader<Endian = Endianness>>(
 
     let end_of_load_commands =
         std::mem::size_of_val(header) as u64 + header.sizeofcmds(endian) as u64;
+    let mut required_headerpad = if has_code_signature { 0 } else { 16 };
+    if header.filetype(endian) == MH_DYLIB {
+        // Reserve MAXPATHLEN bytes for an absolute install name in addition to
+        // any space needed for LC_CODE_SIGNATURE.
+        required_headerpad += 1024;
+    }
     if header.filetype(endian) != MH_OBJECT
-        && end_of_load_commands + if has_code_signature { 0 } else { 16 } > lowest_file_offset
+        && end_of_load_commands + required_headerpad > lowest_file_offset
     {
         context.errors.push(format!(
-            "{}: Insufficient headerpad between end of load commands {end_of_load_commands:#x} and beginning of code {lowest_file_offset:#x}",
+            "{}: Insufficient headerpad between end of load commands {end_of_load_commands:#x} and beginning of code {lowest_file_offset:#x}, need {required_headerpad} bytes",
             path.display(),
         ));
     }

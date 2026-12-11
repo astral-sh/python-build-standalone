@@ -806,6 +806,12 @@ if [[ -z "${CPYTHON_STATIC}" ]]; then
     printf '\nRUNSHARED := $(RUNSHARED):%s/deps/lib\n' "${TOOLS_PATH}" >> Makefile
 fi
 
+if [[ "${PYBUILD_PLATFORM}" = macos* && -z "${CPYTHON_STATIC}" ]]; then
+    # Leave room for installers like uv to replace libpython's @rpath install
+    # name with its absolute path without padding every extension module.
+    printf '\n$(LDLIBRARY): PY_CORE_LDFLAGS += -Wl,-headerpad_max_install_names\n' >> Makefile
+fi
+
 # In Python 3.11, both install targets write to lib-dynload. Finish
 # setup.py's chmod before oldsharedinstall replaces the same files.
 if [ -n "${PYTHON_MEETS_MAXIMUM_VERSION_3_11}" ]; then

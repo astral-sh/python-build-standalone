@@ -1,0 +1,221 @@
+name: Rehearse release signing
+
+on:
+  pull_request:
+    paths:
+      - .github/workflows/rehearse-release-signing.yml
+      - scripts/rehearse-release-signing.py*
+      - scripts/smoke-test-signed-python.py*
+      - scripts/cpython-entitlements.plist
+      - scripts/check-windows-signing-inputs.ps1
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Attested PBS release to rehearse
+        type: string
+        default: "20260901"
+      python-version:
+        description: CPython version in that release
+        type: string
+        default: "3.14.7"
+      sign:
+        description: Use the protected release signing identity
+        type: boolean
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || '20260901' }}
+  PYTHON_VERSION: ${{ inputs.python-version || '3.14.7' }}
+
+jobs:
+  prepare:
+    name: Reassemble unsigned / ${{ matrix.target }}
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: &targets
+        include:
+          - target: aarch64-apple-darwin
+            system: macos
+            runner: macos-15
+            signer: ubuntu-24.04
+            python: bin/python3
+          - target: x86_64-apple-darwin
+            system: macos
+            runner: macos-15-intel
+            signer: ubuntu-24.04
+            python: bin/python3
+          - target: x86_64-pc-windows-msvc
+            system: windows
+            runner: windows-2025
+            signer: windows-2025
+            python: python.exe
+    env:
+      TARGET: ${{ matrix.target }}
+      SYSTEM: ${{ matrix.system }}
+      PYTHON_BINARY: ${{ matrix.python }}
+    steps:
+      - &checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - &setup-uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: false
+      - &download-release
+        name: Download and verify published archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: astral-sh/python-build-standalone
+        run: |
+          archive="cpython-${PYTHON_VERSION}+${RELEASE_TAG}-${TARGET}-install_only_stripped.tar.gz"
+          gh release download --dir original --pattern "$archive" -- "$RELEASE_TAG"
+          # Check both immutable release membership and provenance from the release workflow.
+          gh release verify-asset -- "$RELEASE_TAG" "original/$archive"
+          gh attestation verify "original/$archive" \
+            --repo "$GH_REPO" \
+            --signer-workflow "$GH_REPO/.github/workflows/release.yml" \
+            --source-ref refs/heads/main
+      - &prepare
+        name: Prepare native code
+        id: prepare
+        run: uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" --vendored-dlls vendored-dlls
+      - name: Reassemble without signing
+        run: uv run --locked scripts/rehearse-release-signing.py assemble "$SYSTEM" original/*.tar.gz "unsigned/$TARGET" assembled
+      - &check-windows-inputs
+        name: Check Windows signing inputs
+        if: matrix.system == 'windows'
+        shell: pwsh
+        run: ./scripts/check-windows-signing-inputs.ps1 -Unsigned "unsigned/$env:TARGET" -VendoredDlls vendored-dlls
+      - &smoke-test
+        name: Exercise assembled Python
+        run: |
+          mkdir installed
+          uv run --no-project --python 3.13 python -m tarfile -e assembled/*.tar.gz installed --filter data
+          uv export --locked --script scripts/smoke-test-signed-python.py --output-file smoke-requirements.txt
+          "installed/python/$PYTHON_BINARY" -I scripts/smoke-test-signed-python.py smoke-requirements.txt
+
+  sign:
+    name: Sign and reassemble / ${{ matrix.target }}
+    needs: prepare
+    if: >-
+      github.event_name == 'workflow_dispatch' && inputs.sign &&
+      github.repository == 'astral-sh/python-build-standalone' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ${{ matrix.signer }}
+    environment: release
+    outputs:
+      aarch64-apple-darwin: ${{ steps.result.outputs.aarch64-apple-darwin }}
+      x86_64-apple-darwin: ${{ steps.result.outputs.x86_64-apple-darwin }}
+      x86_64-pc-windows-msvc: ${{ steps.result.outputs.x86_64-pc-windows-msvc }}
+    permissions:
+      contents: read
+      id-token: write
+    strategy:
+      fail-fast: false
+      matrix: *targets
+    env:
+      TARGET: ${{ matrix.target }}
+      SYSTEM: ${{ matrix.system }}
+    steps:
+      - *checkout
+      - *setup-uv
+      # The smoke test runs third-party code. Fetch a fresh attested signing input.
+      - *download-release
+      - *prepare
+      - *check-windows-inputs
+      - name: Sign and notarize macOS binaries
+        if: matrix.system == 'macos'
+        uses: astral-sh/github-actions/sign-macos@8c3cdbd26db5b9ed8c75193802db22040888af8c # 2026.11.19.1
+        with:
+          unsigned-directory: unsigned
+          signed-directory: signed
+          entitlements-file: scripts/cpython-entitlements.plist
+          entitlements-binaries: ${{ steps.prepare.outputs.executables }}
+          azure-client-id: ${{ secrets.CODESIGN_AZURE_CLIENT_ID_MACOS }}
+          azure-tenant-id: ${{ secrets.CODESIGN_AZURE_TENANT_ID_MACOS }}
+          azure-subscription-id: ${{ secrets.CODESIGN_AZURE_SUBSCRIPTION_ID_MACOS }}
+          storage-account: ${{ secrets.CODESIGN_STORAGE_ACCOUNT }}
+          storage-container: ${{ secrets.CODESIGN_STORAGE_CONTAINER }}
+          component-pkcs11-blob: ${{ secrets.CODESIGN_COMPONENT_PKCS11_BLOB }}
+          component-pkcs11-sha256: ${{ secrets.CODESIGN_COMPONENT_PKCS11_SHA256 }}
+          azure-keyvault-name: ${{ secrets.CODESIGN_AZURE_KEYVAULT_NAME }}
+          azure-keyvault-key-version: ${{ secrets.CODESIGN_AZURE_KEYVAULT_KEY_VERSION }}
+          key-name: ${{ secrets.CODESIGN_KEY_NAME }}
+          certificate-sha256: ${{ secrets.CODESIGN_CERTIFICATE_SHA256 }}
+          apple-notarization-akv-key-name: ${{ secrets.CODESIGN_APPLE_NOTARIZATION_AKV_KEY_NAME }}
+      - name: Sign Windows binaries
+        if: matrix.system == 'windows'
+        uses: astral-sh/github-actions/sign-windows@8c3cdbd26db5b9ed8c75193802db22040888af8c # 2026.11.19.1
+        with:
+          unsigned-directory: unsigned
+          signed-directory: signed
+          azure-client-id: ${{ secrets.CODESIGN_AZURE_CLIENT_ID_WINDOWS }}
+          azure-tenant-id: ${{ secrets.CODESIGN_AZURE_TENANT_ID_WINDOWS }}
+          azure-subscription-id: ${{ secrets.CODESIGN_AZURE_SUBSCRIPTION_ID_WINDOWS }}
+          endpoint: ${{ secrets.CODESIGN_ENDPOINT }}
+          signing-account-name: ${{ secrets.CODESIGN_SIGNING_ACCOUNT_NAME }}
+          certificate-profile-name: ${{ secrets.CODESIGN_CERTIFICATE_PROFILE_NAME }}
+          certificate-subject: ${{ secrets.CODESIGN_CERTIFICATE_SUBJECT }}
+      - name: Reassemble signed archive
+        run: uv run --locked scripts/rehearse-release-signing.py assemble "$SYSTEM" original/*.tar.gz "signed/$TARGET" assembled
+      - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+        id: upload
+        with:
+          name: signed-rehearsal-${{ matrix.target }}-${{ github.run_attempt }}
+          path: |
+            original/
+            assembled/
+            signed/
+          if-no-files-found: error
+      - id: result
+        env:
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact-id }}
+        run: echo "$TARGET=$ARTIFACT_ID" >> "$GITHUB_OUTPUT"
+
+  verify:
+    name: Verify signed archive / ${{ matrix.target }}
+    needs: sign
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix: *targets
+    env:
+      TARGET: ${{ matrix.target }}
+      SYSTEM: ${{ matrix.system }}
+      PYTHON_BINARY: ${{ matrix.python }}
+    steps:
+      - *checkout
+      - *setup-uv
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          # An empty selector would download every artifact in the run.
+          artifact-ids: ${{ needs.sign.outputs[matrix.target] || 'missing' }}
+          merge-multiple: true
+      - name: Check complete archive contents
+        run: |
+          uv run --locked scripts/rehearse-release-signing.py check "$SYSTEM" original/*.tar.gz "signed/$TARGET" assembled
+          uv run --locked scripts/rehearse-release-signing.py prepare "$SYSTEM" assembled/*.tar.gz packaged-binaries
+      - name: Verify packaged signatures
+        uses: astral-sh/github-actions/verify-binaries@8c3cdbd26db5b9ed8c75193802db22040888af8c # 2026.11.19.1
+        with:
+          signed-directory: signed/${{ matrix.target }}
+          binaries-directory: packaged-binaries
+      - *smoke-test

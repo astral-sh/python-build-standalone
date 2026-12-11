@@ -85,7 +85,12 @@ jobs:
         run: |
           archive="cpython-${PYTHON_VERSION}+${RELEASE_TAG}-${TARGET}-install_only_stripped.tar.gz"
           gh release download --dir original --pattern "$archive" -- "$RELEASE_TAG"
+          # Check both immutable release membership and provenance from the release workflow.
           gh release verify-asset -- "$RELEASE_TAG" "original/$archive"
+          gh attestation verify "original/$archive" \
+            --repo "$GH_REPO" \
+            --signer-workflow "$GH_REPO/.github/workflows/release.yml" \
+            --source-ref refs/heads/main
       - &prepare
         name: Prepare native code
         id: prepare

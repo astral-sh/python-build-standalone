@@ -29,9 +29,11 @@ from __future__ import annotations
 import argparse
 import ast
 import concurrent.futures
+import csv
 import dataclasses
 import hashlib
 import html.parser
+import io
 import json
 import os
 import pathlib
@@ -246,6 +248,59 @@ class PyPIDiscovery:
                     break
 
 
+def sqlite_actual_version(version: str) -> str:
+    """Decode SQLite's 3XXYYZZ artifact version into a dotted version."""
+    if not re.fullmatch(r"3[0-9]{6}", version):
+        raise ValueError(f"invalid SQLite artifact version: {version!r}")
+    return f"3.{int(version[1:3])}.{int(version[3:5])}.{int(version[5:7])}"
+
+
+class _SQLiteProductParser(html.parser.HTMLParser):
+    def __init__(self, index_url: str) -> None:
+        super().__init__()
+        self.index_url = index_url
+        self.releases: list[Release] = []
+
+    def handle_comment(self, data: str) -> None:
+        if not data.startswith(" Download product data for scripts to read"):
+            return
+        for row in csv.reader(io.StringIO(data)):
+            if len(row) < 3 or row[0] != "PRODUCT" or row[1] == "VERSION":
+                continue
+            version = row[1]
+            match = re.fullmatch(
+                r"[0-9]{4}/sqlite-autoconf-(?P<version>3[0-9]{6})\.tar\.gz",
+                row[2],
+            )
+            if not match:
+                continue
+            encoded_version = match.group("version")
+            actual_version = sqlite_actual_version(encoded_version)
+            # SQLite omits the trailing zero in its human-readable version.
+            try:
+                matches_version = Version(version) == Version(actual_version)
+            except InvalidVersion:
+                continue
+            if not matches_version:
+                continue
+            self.releases.append(
+                Release(encoded_version, urllib.parse.urljoin(self.index_url, row[2]))
+            )
+
+
+@dataclasses.dataclass(frozen=True)
+class SQLiteDiscovery:
+    """Discover the autoconf archive from SQLite's download product data."""
+
+    index_url: str = "https://www.sqlite.org/download.html"
+
+    def releases(self, client: HttpClient) -> Iterable[Release]:
+        parser = _SQLiteProductParser(self.index_url)
+        parser.feed(client.text(self.index_url))
+        parser.close()
+        return parser.releases
+
+
 def html_policy(
     index_url: str,
     link_pattern: str,
@@ -414,6 +469,7 @@ POLICIES: dict[str, Policy] = {
     "setuptools": Policy(
         PyPIDiscovery("setuptools", r"setuptools-[0-9A-Za-z.+-]+-py3-none-any\.whl")
     ),
+    "sqlite": Policy(SQLiteDiscovery()),
     "tcl": html_policy(
         "https://www.tcl-lang.org/software/tcltk/download.html",
         r"(?:^|/)tcl(?P<version>[0-9]+(?:\.[0-9]+)+(?:a[0-9]+|b[0-9]+|rc[0-9]+)?)-src\.tar\.gz$",
@@ -458,7 +514,6 @@ UNSUPPORTED: dict[str, str] = {
     "llvm-x86_64-linux": "toolchain bootstrap requires coordinated updates",
     "llvm-aarch64-macos": "toolchain bootstrap requires coordinated updates",
     "musl": "intentionally pinned build toolchain",
-    "sqlite": "requires SQLite's numeric-version and release-year mapping",
     "strawberryperl": "Windows toolchain update requires manual validation",
     "tix": "source dependency snapshot",
     "tk-windows-bin-904": "commit-pinned CPython binary dependency",
@@ -661,6 +716,45 @@ def update_openssl_disttest_version(
     path.write_text(source[:start] + repr(wanted_version) + source[end:])
 
 
+def update_sqlite_disttest_version(
+    version: str, path: pathlib.Path = DISTTESTS_PATH
+) -> None:
+    actual_version = sqlite_actual_version(version)
+    wanted_version = tuple(int(part) for part in actual_version.split("."))
+    if wanted_version[-1] == 0:
+        wanted_version = wanted_version[:-1]
+
+    source = path.read_text()
+    tree = ast.parse(source, filename=str(path))
+    matches: list[ast.expr] = []
+    for function in ast.walk(tree):
+        if not isinstance(function, ast.FunctionDef) or function.name != "test_sqlite":
+            continue
+        for node in ast.walk(function):
+            if (
+                isinstance(node, ast.Call)
+                and isinstance(node.func, ast.Attribute)
+                and node.func.attr == "assertEqual"
+                and len(node.args) == 2
+                and isinstance(node.args[0], ast.Attribute)
+                and node.args[0].attr == "sqlite_version_info"
+                and isinstance(node.args[1], ast.Tuple)
+            ):
+                matches.append(node.args[1])
+
+    if len(matches) != 1:
+        raise ValueError(
+            f"expected one SQLite version assertion in {path}; found {len(matches)}"
+        )
+    node = matches[0]
+    if node.end_lineno is None or node.end_col_offset is None:
+        raise ValueError(f"could not locate SQLite version tuple in {path}")
+    offsets = _line_offsets(source)
+    start = offsets[node.lineno - 1] + node.col_offset
+    end = offsets[node.end_lineno - 1] + node.end_col_offset
+    path.write_text(source[:start] + repr(wanted_version) + source[end:])
+
+
 def validate_package_names(
     parser: argparse.ArgumentParser,
     requested: Sequence[str],
@@ -802,15 +896,23 @@ def main(argv: Sequence[str] | None = None) -> int:
             }
             if POLICIES[result.package].mirrored:
                 changes[result.package]["upstream_url"] = result.release.url
+            if result.package == "sqlite":
+                changes[result.package]["actual_version"] = sqlite_actual_version(
+                    result.release.version
+                )
         if changes:
             update_downloads(args.downloads_file, changes)
             if "openssl-3.5" in changes:
                 update_openssl_disttest_version(changes["openssl-3.5"]["version"])
+            if "sqlite" in changes:
+                update_sqlite_disttest_version(changes["sqlite"]["version"])
             print(
                 f"updated {args.downloads_file}: {', '.join(sorted(changes))}",
                 file=sys.stderr,
             )
             if "openssl-3.5" in changes:
+                print(f"updated {DISTTESTS_PATH}", file=sys.stderr)
+            if "sqlite" in changes:
                 print(f"updated {DISTTESTS_PATH}", file=sys.stderr)
             print_mirror_instructions(staged)
 

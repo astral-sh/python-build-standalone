@@ -4,16 +4,24 @@
 
 ## How It Works
 
-The first thing the `build.py` scripts do is bootstrap an environment
-for building Python. Linux builds use Docker images based on deterministic
-Debian snapshots selected for each target:
+The `build.py` scripts first bootstrap an environment for building Python.
+Linux builds use Docker images based on deterministic Debian 13 (Trixie)
+snapshots. Build tools and host programs run against the libraries in these
+images.
 
-- x86-64 targets use Debian Jessie and a prebuilt Clang toolchain.
-- aarch64 targets use Debian Stretch and a prebuilt Clang toolchain.
-- Other cross-compiled targets generally use Debian Stretch and
-  Debian-provided GCC cross-compilers.
-- riscv64 targets use Debian Buster and a Debian-provided GCC
-  cross-compiler.
+For most Linux targets, CPython and its dependencies are built with a prebuilt
+LLVM toolchain against a target sysroot. The sysroot provides glibc and headers
+from an older Debian release, allowing the resulting distributions to run on
+Linux systems with older glibc versions. The sysroot depends on the target
+architecture.
+
+- x86-64 targets use a Debian Jessie sysroot.
+- aarch64 targets and most other cross-compiled targets use Debian Stretch
+  sysroots.
+- riscv64 uses a Debian Buster sysroot.
+
+These sysroots keep the target libraries and headers independent of the
+Debian 13 build environment. Musl targets use their own target libc instead.
 
 The selected toolchain is used to build Python's dependencies (OpenSSL,
 ncurses, libedit, SQLite, etc.). Finally, Python itself is built.
@@ -85,7 +93,7 @@ distribute because end-users often want software to respect their
 terminal databases. But for that to work, `ncurses` needs to be compiled
 in a way that respects the user's environment.
 
-On macOS, we use the system `libedit` and `libncurses`, which is
+On macOS, we use the system `libedit` and `libncurses`, which are
 typically provided in `/usr/lib`.
 
 On Linux, we build `libedit` and `ncurses` from source and statically
@@ -107,7 +115,7 @@ Python's configure script probes for the ability to compile/link with
 `libintl` is omitted. (Search `configure` for `ac_cv_lib_intl_textdomain`
 and `-lintl` references.)
 
-With the container based build environment on Linux, presence of `gettext`
+With the container-based build environment on Linux, the presence of `gettext`
 and `libintl` is deterministic. However, on macOS where there is no
 sandboxing of the build environment, Python's configure script can find and
 use a `gettext`/`libintl` installed outside the system default (e.g. via
@@ -140,9 +148,9 @@ when upgrading CPython major versions.
 
 ### Review Release Notes
 
-CPython's release notes often have a section on build system changes.
-e.g. <https://docs.python.org/3/whatsnew/3.13.html#build-changes>.
-These are a must review.
+CPython's release notes often have a section on build system changes, such as
+<https://docs.python.org/3/whatsnew/3.13.html#build-changes>.
+Review these sections when upgrading.
 
 ### `Modules/Setup`
 

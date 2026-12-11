@@ -13,6 +13,12 @@ exclude_docs: |
   /Makefile
   /_build/
 
+# Keep old documentation URLs available for existing links.
+not_in_nav: |
+  /running.md
+  /status.md
+  /technotes.md
+
 theme:
   name: material
   features:
@@ -74,12 +80,17 @@ extra:
 
 nav:
   - Introduction: index.md
-  - Running Distributions: running.md
-  - Building: building.md
-  - Behavior Quirks: quirks.md
-  - Technical Notes: technotes.md
-  - Distribution Archives: distributions.md
-  - Project Status: status.md
+  - Guides:
+    - Using with uv: use-with-uv.md
+    - Direct Use: using-directly.md
+    - Build Process: building.md
+  - References:
+    - Platforms: platforms.md
+    - Build Configurations: build-configurations.md
+    - Distribution Archives: distributions.md
+    - PYTHON.json File: python-json.md
+    - Behavior Quirks: quirks.md
+    - Dependency Notes: dependency-notes.md
 
 validation:
   omitted_files: warn

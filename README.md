@@ -36,13 +36,16 @@ uvx --managed-python python
 Choose a specific Python version or a free-threaded build:
 
 ```shell
-uvx --managed-python python@3.13
-uvx --managed-python python@3.14+freethreaded
+uvx --managed-python python@3.14
+uvx --managed-python python@3.15+freethreaded
 ```
 
-See the [documentation](https://docs.astral.sh/python-build-standalone/) for more,
-including [running distributions](https://docs.astral.sh/python-build-standalone/running/)
-and [behavior quirks](https://docs.astral.sh/python-build-standalone/quirks/).
+For more ways to get started, see [using with uv](https://docs.astral.sh/python-build-standalone/use-with-uv/)
+or [direct use](https://docs.astral.sh/python-build-standalone/using-directly/).
+
+The [documentation](https://docs.astral.sh/python-build-standalone/) has more
+information on various topics,
+including the [build process](https://docs.astral.sh/python-build-standalone/building/).
 
 ## Downloads
 

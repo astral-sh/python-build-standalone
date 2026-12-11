@@ -10,6 +10,26 @@ on:
       - scripts/cpython-entitlements.plist
       - scripts/check-windows-signing-inputs.ps1
   workflow_call:
+    secrets:
+      CODESIGN_AZURE_CLIENT_ID_MACOS: { required: true }
+      CODESIGN_AZURE_TENANT_ID_MACOS: { required: true }
+      CODESIGN_AZURE_SUBSCRIPTION_ID_MACOS: { required: true }
+      CODESIGN_STORAGE_ACCOUNT: { required: true }
+      CODESIGN_STORAGE_CONTAINER: { required: true }
+      CODESIGN_COMPONENT_PKCS11_BLOB: { required: true }
+      CODESIGN_COMPONENT_PKCS11_SHA256: { required: true }
+      CODESIGN_AZURE_KEYVAULT_NAME: { required: true }
+      CODESIGN_AZURE_KEYVAULT_KEY_VERSION: { required: true }
+      CODESIGN_KEY_NAME: { required: true }
+      CODESIGN_CERTIFICATE_SHA256: { required: true }
+      CODESIGN_APPLE_NOTARIZATION_AKV_KEY_NAME: { required: true }
+      CODESIGN_AZURE_CLIENT_ID_WINDOWS: { required: true }
+      CODESIGN_AZURE_TENANT_ID_WINDOWS: { required: true }
+      CODESIGN_AZURE_SUBSCRIPTION_ID_WINDOWS: { required: true }
+      CODESIGN_ENDPOINT: { required: true }
+      CODESIGN_SIGNING_ACCOUNT_NAME: { required: true }
+      CODESIGN_CERTIFICATE_PROFILE_NAME: { required: true }
+      CODESIGN_CERTIFICATE_SUBJECT: { required: true }
     inputs:
       tag:
         description: Attested PBS release to rehearse

@@ -17,42 +17,127 @@ use {
         params::actions::ArchiveFormat,
     },
     rayon::prelude::*,
-    reqwest::{Client, StatusCode},
+    reqwest::{Client, StatusCode, header::HeaderMap},
     reqwest_retry::{
-        RetryPolicy, Retryable, RetryableStrategy, default_on_request_failure,
+        RetryDecision, RetryPolicy, Retryable, default_on_request_failure,
         policies::ExponentialBackoff,
     },
     sha2::{Digest, Sha256},
     std::{
-        collections::{BTreeMap, BTreeSet, HashMap},
+        cell::{Cell, RefCell},
+        collections::{BTreeMap, BTreeSet, HashMap, VecDeque},
         io::Cursor,
         path::{Path, PathBuf},
         str::FromStr,
         time::{Duration, SystemTime},
     },
+    tokio::time::{Instant, sleep_until},
     url::Url,
     zip_codec::{DecodePolicy, Member, ZipArchive},
 };
 
-/// A retry strategy for GitHub uploads.
-struct GitHubUploadRetryStrategy;
-impl RetryableStrategy for GitHubUploadRetryStrategy {
-    fn handle(
-        &self,
-        res: &std::result::Result<reqwest::Response, reqwest_middleware::Error>,
-    ) -> Option<Retryable> {
-        match res {
-            // Retry transient GitHub upload failures.
-            Ok(success)
-                if matches!(
-                    success.status(),
-                    StatusCode::FORBIDDEN | StatusCode::REQUEST_TIMEOUT
-                ) =>
-            {
-                Some(Retryable::Transient)
+/// Per-file state. A timeout on one file must not lengthen the release-wide cooldown.
+#[derive(Default)]
+struct UploadRetries {
+    rate_limits: u32,
+    retried_unknown_403: bool,
+}
+
+impl UploadRetries {
+    // https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
+    fn retry_response(
+        &mut self,
+        pacer: &UploadPacer,
+        status: StatusCode,
+        headers: &HeaderMap,
+        body: &str,
+    ) -> bool {
+        match status {
+            StatusCode::REQUEST_TIMEOUT => return true,
+            StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS => {}
+            _ => return false,
+        }
+
+        let message = body.to_ascii_lowercase();
+        if status == StatusCode::FORBIDDEN
+            && (message.contains("permission denied")
+                || message.contains("not have permission")
+                || message.contains("resource not accessible")
+                || message.contains("write access to repository not granted"))
+        {
+            return false;
+        }
+
+        let seconds = |name: &str| headers.get(name)?.to_str().ok()?.parse::<u32>().ok();
+        let exhausted = seconds("x-ratelimit-remaining") == Some(0);
+        let mut retry_after = seconds("retry-after").map(|s| Duration::from_secs(s.into()));
+        if retry_after.is_none()
+            && exhausted
+            && let Some(reset) = seconds("x-ratelimit-reset")
+        {
+            let reset = SystemTime::UNIX_EPOCH + Duration::from_secs(reset.into());
+            retry_after = reset.duration_since(SystemTime::now()).ok();
+        }
+
+        // GitHub can signal a secondary limit in the body alone.
+        let delay = if status == StatusCode::TOO_MANY_REQUESTS
+            || retry_after.is_some()
+            || exhausted
+            || message.contains("secondary rate limit")
+            || message.contains("rate limit exceeded")
+            || message.contains("abuse detection")
+        {
+            let delay = retry_after
+                .unwrap_or_else(|| Duration::from_secs(60 * 2_u64.pow(self.rate_limits)));
+            self.rate_limits += 1;
+            delay
+        } else {
+            // Give an unfamiliar or unreadable 403 one chance to recover.
+            if self.retried_unknown_403 {
+                return false;
             }
-            Ok(_) => None,
-            Err(error) => default_on_request_failure(error),
+            self.retried_unknown_403 = true;
+            Duration::from_secs(60)
+        };
+        pacer.pause_until(Instant::now() + delay);
+        eprintln!("HTTP {status}: pausing GitHub uploads for {delay:?}");
+        true
+    }
+}
+
+/// Share a rolling window and cooldown across all uploads and retries.
+#[derive(Default)]
+struct UploadPacer {
+    starts: RefCell<VecDeque<Instant>>,
+    cooldown: Cell<Option<Instant>>,
+}
+
+impl UploadPacer {
+    fn pause_until(&self, until: Instant) {
+        self.cooldown.set(self.cooldown.get().max(Some(until)));
+    }
+
+    fn reserve(&self, now: Instant) -> Result<(), Instant> {
+        if let Some(until) = self.cooldown.get().filter(|&t| t > now) {
+            return Err(until);
+        }
+        let mut starts = self.starts.borrow_mut();
+        // Stay just below the observed burst of 180 successful uploads.
+        if starts.len() == 170 {
+            let next = starts[0] + Duration::from_secs(60);
+            if next > now {
+                return Err(next);
+            }
+            starts.pop_front();
+        }
+        starts.push_back(now);
+        Ok(())
+    }
+
+    async fn wait_for_turn(&self) {
+        // A different upload may claim the slot or extend the cooldown while we sleep.
+        while let Err(until) = self.reserve(Instant::now()) {
+            sleep_until(until).await;
         }
     }
 }
@@ -164,7 +249,7 @@ enum UploadSource {
 async fn upload_release_artifact(
     client: &Client,
     retry_policy: &impl RetryPolicy,
-    retryable_strategy: &impl RetryableStrategy,
+    pacer: &UploadPacer,
     auth_token: String,
     release: &Release,
     filename: String,
@@ -185,9 +270,8 @@ async fn upload_release_artifact(
 
     url.query_pairs_mut().clear().append_pair("name", &filename);
 
-    println!("uploading to {url}");
-
     if dry_run {
+        println!("would upload to {url}");
         return Ok(());
     }
 
@@ -203,9 +287,10 @@ async fn upload_release_artifact(
     // (While Octocrab's API would work fine for the non-streaming case, we just use this function
     // for both cases so that we can make a homogeneous Vec<impl Future> later in the file.)
 
+    let mut retries = UploadRetries::default();
     let mut n_past_retries = 0;
     let start_time = SystemTime::now();
-    let response = loop {
+    loop {
         let request = client
             .put(url.clone())
             .timeout(Duration::from_secs(60))
@@ -221,28 +306,45 @@ async fn upload_release_artifact(
                 .header("Content-Length", bytes.len())
                 .body(bytes.clone()),
         };
-        let result = request.send().await.map_err(|e| e.into());
-
-        if retryable_strategy.handle(&result) == Some(Retryable::Transient) {
-            let retry_decision = retry_policy.should_retry(start_time, n_past_retries);
-            if let reqwest_retry::RetryDecision::Retry { execute_after } = retry_decision {
-                println!("retrying upload to {url} after {result:?}");
-                let duration = execute_after
-                    .duration_since(SystemTime::now())
-                    .unwrap_or_else(|_| Duration::default());
-                tokio::time::sleep(duration).await;
-                n_past_retries += 1;
-                continue;
+        pacer.wait_for_turn().await;
+        println!("uploading to {url}");
+        let error = match request.send().await {
+            Ok(response) if response.status().is_success() => return Ok(()),
+            Ok(response) => {
+                let status = response.status();
+                let headers = response.headers().clone();
+                let body = response
+                    .text()
+                    .await
+                    .unwrap_or_else(|e| format!("error reading body: {e}"));
+                let error =
+                    anyhow!("HTTP {status} uploading {filename}: {body:?}, headers: {headers:?}");
+                if !retries.retry_response(pacer, status, &headers, &body) {
+                    return Err(error);
+                }
+                error
             }
-        }
-        break result?;
-    };
+            Err(error) => {
+                let error = reqwest_middleware::Error::from(error);
+                if default_on_request_failure(&error) != Some(Retryable::Transient) {
+                    return Err(error.into());
+                }
+                error.into()
+            }
+        };
 
-    if !response.status().is_success() {
-        return Err(anyhow!("HTTP {}", response.status()));
+        let RetryDecision::Retry { execute_after } =
+            retry_policy.should_retry(start_time, n_past_retries)
+        else {
+            return Err(error);
+        };
+        eprintln!("retrying upload after {error}");
+        let duration = execute_after
+            .duration_since(SystemTime::now())
+            .unwrap_or_default();
+        tokio::time::sleep(duration).await;
+        n_past_retries += 1;
     }
-
-    Ok(())
 }
 
 fn new_github_client(args: &ArgMatches) -> Result<(Octocrab, String)> {
@@ -552,6 +654,7 @@ pub async fn command_upload_release_distributions(args: &ArgMatches) -> Result<(
 
     let retry_policy = ExponentialBackoff::builder().build_with_max_retries(5);
     let raw_client = Client::new();
+    let pacer = UploadPacer::default();
 
     {
         let mut fs = vec![];
@@ -565,7 +668,7 @@ pub async fn command_upload_release_distributions(args: &ArgMatches) -> Result<(
             fs.push(upload_release_artifact(
                 &raw_client,
                 &retry_policy,
-                &GitHubUploadRetryStrategy,
+                &pacer,
                 token.clone(),
                 &release,
                 dest.clone(),
@@ -584,7 +687,7 @@ pub async fn command_upload_release_distributions(args: &ArgMatches) -> Result<(
     upload_release_artifact(
         &raw_client,
         &retry_policy,
-        &GitHubUploadRetryStrategy,
+        &pacer,
         token.clone(),
         &release,
         "SHA256SUMS".to_string(),
@@ -621,4 +724,93 @@ pub async fn command_upload_release_distributions(args: &ArgMatches) -> Result<(
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rolling_window_and_cooldown() {
+        let pacer = UploadPacer::default();
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        for i in 0..170 {
+            pacer.reserve(at(i / 16)).unwrap();
+        }
+        pacer.pause_until(at(30));
+        assert_eq!(pacer.reserve(at(31)), Err(at(60)));
+        // Only the first 16 slots reopen at 60 seconds.
+        for _ in 0..16 {
+            pacer.reserve(at(60)).unwrap();
+        }
+        assert_eq!(pacer.reserve(at(60)), Err(at(61)));
+        pacer.pause_until(at(100));
+        pacer.pause_until(at(70));
+        assert_eq!(pacer.reserve(at(61)), Err(at(100)));
+        pacer.reserve(at(100)).unwrap();
+    }
+
+    #[test]
+    fn ambiguous_403_gets_one_retry() {
+        let pacer = UploadPacer::default();
+        let mut retries = UploadRetries::default();
+        let headers = HeaderMap::new();
+        let mut retry =
+            |body| retries.retry_response(&pacer, StatusCode::FORBIDDEN, &headers, body);
+        assert!(!retry("Resource not accessible by integration"));
+        assert!(!retry("Permission denied"));
+        assert!(pacer.cooldown.get().is_none());
+        assert!(retry("Please wait a few minutes before you try again."));
+        let deadline = pacer.cooldown.get().unwrap();
+        assert!(!retry(""));
+        assert_eq!(pacer.cooldown.get(), Some(deadline));
+    }
+
+    #[test]
+    fn concurrent_uploads_recheck_the_shared_cooldown() {
+        tokio::runtime::Builder::new_current_thread()
+            .enable_time()
+            .start_paused(true)
+            .build()
+            .unwrap()
+            .block_on(async {
+                let pacer = UploadPacer::default();
+                let start = Instant::now();
+                let mut retries = UploadRetries::default();
+                let headers = HeaderMap::new();
+                let mut retry =
+                    |status, body| retries.retry_response(&pacer, status, &headers, body);
+                let limited = "You have exceeded a secondary rate limit.";
+                let at = |seconds| start + Duration::from_secs(seconds);
+
+                for _ in 0..4 {
+                    assert!(retry(StatusCode::REQUEST_TIMEOUT, ""));
+                }
+                assert!(pacer.cooldown.get().is_none());
+                assert!(retry(StatusCode::FORBIDDEN, limited));
+                assert_eq!(pacer.cooldown.get(), Some(at(60)));
+
+                let upload = || async {
+                    pacer.wait_for_turn().await;
+                    start.elapsed()
+                };
+                let extend = async {
+                    // Another in-flight upload extends the pause while both callers sleep.
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    let mut headers = HeaderMap::new();
+                    headers.insert("retry-after", "80".parse().unwrap());
+                    let mut other = UploadRetries::default();
+                    let status = StatusCode::TOO_MANY_REQUESTS;
+                    assert!(other.retry_response(&pacer, status, &headers, ""));
+                };
+                let (first, next, ()) = futures::join!(upload(), upload(), extend);
+                assert_eq!(first, Duration::from_secs(90));
+                assert_eq!(next, first);
+
+                // Only the earlier rate limit on this file should double its fallback.
+                assert!(retry(StatusCode::TOO_MANY_REQUESTS, ""));
+                assert_eq!(pacer.cooldown.get(), Some(at(90 + 120)));
+            });
+    }
 }

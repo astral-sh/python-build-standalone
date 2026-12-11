@@ -69,7 +69,7 @@ jobs:
             python: bin/python3
           - target: x86_64-apple-darwin
             system: macos
-            runner: macos-15-intel
+            runner: macos-15
             signer: ubuntu-24.04
             python: bin/python3
           - target: x86_64-pc-windows-msvc

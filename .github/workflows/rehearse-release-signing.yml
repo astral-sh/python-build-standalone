@@ -3,25 +3,20 @@ name: Rehearse release signing
 on:
   pull_request:
     paths:
+      - .github/workflows/release.yml
       - .github/workflows/rehearse-release-signing.yml
       - scripts/rehearse-release-signing.py*
       - scripts/smoke-test-signed-python.py*
       - scripts/cpython-entitlements.plist
       - scripts/check-windows-signing-inputs.ps1
-  workflow_dispatch:
+  workflow_call:
     inputs:
       tag:
         description: Attested PBS release to rehearse
         type: string
-        default: "20260901"
       python-version:
         description: CPython version in that release
         type: string
-        default: "3.14.7"
-      sign:
-        description: Use the protected release signing identity
-        type: boolean
-        default: false
 
 permissions: {}
 
@@ -114,9 +109,8 @@ jobs:
     name: Sign and reassemble / ${{ matrix.target }}
     needs: prepare
     if: >-
-      github.event_name == 'workflow_dispatch' && inputs.sign &&
-      github.repository == 'astral-sh/python-build-standalone' &&
-      github.ref == 'refs/heads/main'
+      github.event_name == 'workflow_dispatch' &&
+      github.workflow_ref == 'astral-sh/python-build-standalone/.github/workflows/release.yml@refs/heads/main'
     runs-on: ${{ matrix.signer }}
     environment: release
     outputs:

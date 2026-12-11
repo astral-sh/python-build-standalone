@@ -185,11 +185,9 @@ linux:
       - "3.15"
       - "3.16"
     build_options:
-      - debug
       - pgo+lto
     build_options_conditional:
       - options:
-          - freethreaded+debug
           - freethreaded+pgo+lto
         minimum-python-version: "3.13"
     run: true
@@ -206,11 +204,9 @@ linux:
       - "3.15"
       - "3.16"
     build_options:
-      - debug
       - pgo+lto
     build_options_conditional:
       - options:
-          - freethreaded+debug
           - freethreaded+pgo+lto
         minimum-python-version: "3.13"
     run: true
@@ -227,11 +223,9 @@ linux:
       - "3.15"
       - "3.16"
     build_options:
-      - debug
       - pgo+lto
     build_options_conditional:
       - options:
-          - freethreaded+debug
           - freethreaded+pgo+lto
         minimum-python-version: "3.13"
     run: true
@@ -270,13 +264,10 @@ linux:
       - "3.15"
       - "3.16"
     build_options:
-      - debug+static
       - lto+static
-      - debug
       - lto
     build_options_conditional:
       - options:
-          - freethreaded+debug
           - freethreaded+lto
         minimum-python-version: "3.13"
     run: true
@@ -293,13 +284,10 @@ linux:
       - "3.15"
       - "3.16"
     build_options:
-      - debug+static
       - lto+static
-      - debug
       - lto
     build_options_conditional:
       - options:
-          - freethreaded+debug
           - freethreaded+lto
         minimum-python-version: "3.13"
     run: true
@@ -316,13 +304,10 @@ linux:
       - "3.15"
       - "3.16"
     build_options:
-      - debug+static
       - lto+static
-      - debug
       - lto
     build_options_conditional:
       - options:
-          - freethreaded+debug
           - freethreaded+lto
         minimum-python-version: "3.13"
     run: true

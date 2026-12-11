@@ -169,6 +169,10 @@ pub static RELEASE_TRIPLES: Lazy<BTreeMap<&'static str, TripleRelease>> = Lazy::
         "freethreaded+lto",
     ];
     let linux_suffixes_pgo_freethreaded = vec!["freethreaded+debug", "freethreaded+pgo+lto"];
+    let linux_suffixes_pgo_optimized = vec!["pgo+lto"];
+    let linux_suffixes_pgo_freethreaded_optimized = vec!["freethreaded+pgo+lto"];
+    let linux_suffixes_lto_optimized = vec!["lto", "lto+static"];
+    let linux_suffixes_lto_freethreaded_optimized = vec!["freethreaded+lto"];
     let linux_suffixes_nopgo_freethreaded = vec![
         "freethreaded+debug",
         "freethreaded+lto",
@@ -274,39 +278,39 @@ pub static RELEASE_TRIPLES: Lazy<BTreeMap<&'static str, TripleRelease>> = Lazy::
     h.insert(
         "x86_64_v2-unknown-linux-gnu",
         TripleRelease {
-            suffixes: linux_suffixes_pgo.clone(),
+            suffixes: linux_suffixes_pgo_optimized.clone(),
             install_only_suffix: "pgo+lto",
             freethreaded_install_only_suffix: "freethreaded+pgo+lto",
             python_version_requirement: Some(VersionSpecifier::from_str(">=3.10").unwrap()),
             conditional_suffixes: vec![ConditionalSuffixes {
                 python_version_requirement: VersionSpecifier::from_str(">=3.13").unwrap(),
-                suffixes: linux_suffixes_pgo_freethreaded.clone(),
+                suffixes: linux_suffixes_pgo_freethreaded_optimized.clone(),
             }],
         },
     );
     h.insert(
         "x86_64_v3-unknown-linux-gnu",
         TripleRelease {
-            suffixes: linux_suffixes_pgo.clone(),
+            suffixes: linux_suffixes_pgo_optimized.clone(),
             install_only_suffix: "pgo+lto",
             freethreaded_install_only_suffix: "freethreaded+pgo+lto",
             python_version_requirement: Some(VersionSpecifier::from_str(">=3.10").unwrap()),
             conditional_suffixes: vec![ConditionalSuffixes {
                 python_version_requirement: VersionSpecifier::from_str(">=3.13").unwrap(),
-                suffixes: linux_suffixes_pgo_freethreaded.clone(),
+                suffixes: linux_suffixes_pgo_freethreaded_optimized.clone(),
             }],
         },
     );
     h.insert(
         "x86_64_v4-unknown-linux-gnu",
         TripleRelease {
-            suffixes: linux_suffixes_pgo.clone(),
+            suffixes: linux_suffixes_pgo_optimized.clone(),
             install_only_suffix: "pgo+lto",
             freethreaded_install_only_suffix: "freethreaded+pgo+lto",
             python_version_requirement: Some(VersionSpecifier::from_str(">=3.10").unwrap()),
             conditional_suffixes: vec![ConditionalSuffixes {
                 python_version_requirement: VersionSpecifier::from_str(">=3.13").unwrap(),
-                suffixes: linux_suffixes_pgo_freethreaded.clone(),
+                suffixes: linux_suffixes_pgo_freethreaded_optimized.clone(),
             }],
         },
     );
@@ -326,39 +330,39 @@ pub static RELEASE_TRIPLES: Lazy<BTreeMap<&'static str, TripleRelease>> = Lazy::
     h.insert(
         "x86_64_v2-unknown-linux-musl",
         TripleRelease {
-            suffixes: linux_suffixes_musl.clone(),
+            suffixes: linux_suffixes_lto_optimized.clone(),
             install_only_suffix: "lto",
             freethreaded_install_only_suffix: "freethreaded+lto",
             python_version_requirement: None,
             conditional_suffixes: vec![ConditionalSuffixes {
                 python_version_requirement: VersionSpecifier::from_str(">=3.13").unwrap(),
-                suffixes: linux_suffixes_musl_freethreaded.clone(),
+                suffixes: linux_suffixes_lto_freethreaded_optimized.clone(),
             }],
         },
     );
     h.insert(
         "x86_64_v3-unknown-linux-musl",
         TripleRelease {
-            suffixes: linux_suffixes_musl.clone(),
+            suffixes: linux_suffixes_lto_optimized.clone(),
             install_only_suffix: "lto",
             freethreaded_install_only_suffix: "freethreaded+lto",
             python_version_requirement: None,
             conditional_suffixes: vec![ConditionalSuffixes {
                 python_version_requirement: VersionSpecifier::from_str(">=3.13").unwrap(),
-                suffixes: linux_suffixes_musl_freethreaded.clone(),
+                suffixes: linux_suffixes_lto_freethreaded_optimized.clone(),
             }],
         },
     );
     h.insert(
         "x86_64_v4-unknown-linux-musl",
         TripleRelease {
-            suffixes: linux_suffixes_musl.clone(),
+            suffixes: linux_suffixes_lto_optimized.clone(),
             install_only_suffix: "lto",
             freethreaded_install_only_suffix: "freethreaded+lto",
             python_version_requirement: None,
             conditional_suffixes: vec![ConditionalSuffixes {
                 python_version_requirement: VersionSpecifier::from_str(">=3.13").unwrap(),
-                suffixes: linux_suffixes_musl_freethreaded.clone(),
+                suffixes: linux_suffixes_lto_freethreaded_optimized.clone(),
             }],
         },
     );

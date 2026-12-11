@@ -301,7 +301,7 @@ def simple_build(
         }
 
         if "static" in build_options:
-            env["STATIC"] = 1
+            env["STATIC"] = "1"
 
         add_target_env(env, host_platform, target_triple, build_env, build_options)
 
@@ -664,7 +664,15 @@ def python_build_info(
 
             log("adding library %s for extension %s" % (libname, extension))
 
-            if libname in libraries:
+            if libname in ("ssl", "crypto") and not static:
+                suffix = ".3.dylib" if platform.startswith("macos_") else ".so.3"
+                links.append(
+                    {
+                        "name": libname,
+                        "path_dynamic": f"install/lib/lib{libname}{suffix}",
+                    }
+                )
+            elif libname in libraries:
                 entry = {"name": libname, "path_static": "build/lib/lib%s.a" % libname}
 
                 if libname == "ncursesw" and not static:

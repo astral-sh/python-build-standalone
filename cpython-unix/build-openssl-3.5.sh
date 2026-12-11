@@ -64,14 +64,33 @@ EXTRA_TARGET_CFLAGS=${EXTRA_TARGET_CFLAGS/\-arch x86_64/}
 
 EXTRA_FLAGS="${EXTRA_FLAGS} ${EXTRA_TARGET_CFLAGS}"
 
+# Shared libraries are used which need exported symbols
+EXTRA_FLAGS=${EXTRA_FLAGS//-fvisibility=hidden/}
+
+if [[ "${PYBUILD_PLATFORM}" = macos* ]]; then
+    # Pad the Mach-O header to allow @rpath/@loader_path modifications
+    EXTRA_TARGET_LDFLAGS="${EXTRA_TARGET_LDFLAGS} -Wl,-headerpad,40"
+fi
+
 LDFLAGS="${EXTRA_TARGET_LDFLAGS}" /usr/bin/perl ./Configure \
   --prefix=/tools/deps \
   --libdir=lib \
   "${OPENSSL_TARGET}" \
+  shared \
   no-legacy \
-  no-shared \
   no-tests \
   ${EXTRA_FLAGS}
 
 make -j "${NUM_CPUS}"
 make -j "${NUM_CPUS}" install_sw install_ssldirs DESTDIR="${ROOT}/out"
+
+# Add @rpath to the macOS libraries
+# Add @loader_path to libssl so it can resolve libcrypto.
+if [[ "${PYBUILD_PLATFORM}" = macos* ]]; then
+    libdir="${ROOT}/out/tools/deps/lib"
+    crypto_id=$(otool -D "${libdir}/libcrypto.3.dylib" | tail -n 1)
+    install_name_tool -id @rpath/libcrypto.3.dylib "${libdir}/libcrypto.3.dylib"
+    install_name_tool -id @rpath/libssl.3.dylib \
+        -change "${crypto_id}" @rpath/libcrypto.3.dylib \
+        -add_rpath @loader_path "${libdir}/libssl.3.dylib"
+fi

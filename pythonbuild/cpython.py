@@ -281,6 +281,8 @@ def link_for_target(lib: str, target_triple: str) -> str:
     # TODO use -Wl,--exclude-libs,libfoo.a?
 
     if "-apple-" in target_triple:
+        if lib in ("ssl", "crypto"):
+            return f"-l{lib}"
         # The -l:filename syntax doesn't appear to work on Apple.
         # just give the library name and hope it turns out OK.
         if lib.startswith(":lib") and lib.endswith(".a"):

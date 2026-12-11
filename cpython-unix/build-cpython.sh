@@ -61,10 +61,17 @@ fi
 
 sed "${sed_args[@]}" "s|/tools/host|${TOOLS_PATH}/host|g" "${TOOLS_PATH}/host/share/autoconf/autom4te.cfg"
 
-# We force linking of external static libraries by removing the shared
-# libraries. This is hacky. But we're building in a temporary container
-# and it gets the job done.
-find "${TOOLS_PATH}/deps" -name '*.so*' -a \! \( -name 'libtcl*.so*' -or -name 'libtk*.so*' -or -name 'libncursesw.so*' \) -exec rm {} \;
+# Prefer static linking for dependencies without bundled shared libraries.
+# OpenSSL and the other explicitly bundled shared libraries remain available.
+find "${TOOLS_PATH}/deps" -name '*.so*' -a \! \( -name 'libtcl*.so*' -or -name 'libtk*.so*' -or -name 'libncursesw.so*' -or -name 'libssl.so*' -or -name 'libcrypto.so*' \) -exec rm {} \;
+
+if [ -n "${CPYTHON_STATIC}" ]; then
+    # Fully static interpreters must link the OpenSSL archives.
+    find "${TOOLS_PATH}/deps/lib" \( -name 'libssl.so*' -o -name 'libcrypto.so*' \) -exec rm {} \;
+else
+    # Shared builds use the OpenSSL libraries exclusively.
+    rm "${TOOLS_PATH}/deps/lib/libssl.a" "${TOOLS_PATH}/deps/lib/libcrypto.a"
+fi
 
 tar -xf "Python-${PYTHON_VERSION}.tar.xz"
 
@@ -1002,7 +1009,9 @@ if [ "${PYBUILD_SHARED}" = "1" ]; then
 
         # Locate bundled ncurses and Tcl/Tk even when Python is embedded.
         cp -L "${TOOLS_PATH}/deps/lib/libncursesw.so.6" "${ROOT}/out/python/install/lib/"
-        for module in "${ROOT}"/out/python/install/lib/python*/lib-dynload/{_curses*,readline*,_tkinter*}.so; do
+        cp -L "${TOOLS_PATH}/deps/lib/libssl.so.3" "${TOOLS_PATH}/deps/lib/libcrypto.so.3" "${ROOT}/out/python/install/lib/"
+        patchelf --force-rpath --set-rpath '$ORIGIN' "${ROOT}/out/python/install/lib/libssl.so.3"
+        for module in "${ROOT}"/out/python/install/lib/python*/lib-dynload/{_curses*,readline*,_tkinter*,_ssl*,_hashlib*}.so; do
             patchelf --force-rpath --set-rpath "\$ORIGIN/../.." "$module"
         done
     fi
@@ -1274,7 +1283,7 @@ cat "${ROOT}/metadata.json"
 
 if [[ "${PYBUILD_PLATFORM}" = linux* && "${CC}" != "musl-clang" && -z "${CPYTHON_STATIC}" ]]; then
     # GNU and LLVM objdump use different columns for symbol versions.
-    objdump -T "${LIBPYTHON_SHARED_LIBRARY}" "${ROOT}/out/python/install/lib/libncursesw.so.6" "${ROOT}"/out/python/install/lib/python*/lib-dynload/*.so | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)*' | sort -V | tail -n 1 | cut -d_ -f2 > "${ROOT}/glibc_version.txt"
+    objdump -T "${ROOT}"/out/python/install/lib/*.so* "${ROOT}"/out/python/install/lib/python*/lib-dynload/*.so | grep -oE 'GLIBC_[0-9]+(\.[0-9]+)*' | sort -V | tail -n 1 | cut -d_ -f2 > "${ROOT}/glibc_version.txt"
     cat "${ROOT}/glibc_version.txt"
 fi
 
@@ -1436,7 +1445,7 @@ done
 
 # The object files need to be linked against library dependencies. So copy
 # library files as well.
-mkdir "${ROOT}/out/python/build/lib"
+mkdir -p "${ROOT}/out/python/build/lib"
 cp -av "${TOOLS_PATH}/deps/lib"/*.a "${ROOT}/out/python/build/lib/"
 
 # On Apple, Python uses __builtin_available() to sniff for feature

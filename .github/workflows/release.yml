@@ -1,10 +1,11 @@
 name: Release
+run-name: ${{ inputs.rehearse-signing && 'Rehearse release signing (no publication)' || 'Release' }}
 
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "The version to release (e.g., '20260414')."
+        description: "Release tag. For a signing rehearsal, use an existing release (default 20260901)."
         type: string
       sha:
         description: "The full SHA of the commit to be released (e.g., 'd09ff921d92d6da8d8a608eaa850dc8c0f638194')."
@@ -14,6 +15,13 @@ on:
         default: false
         required: false
         type: boolean
+      rehearse-signing:
+        description: "Sign published archives with real keys and save Actions artifacts only. Leave sha and dry-run unset."
+        type: boolean
+        default: false
+      python-version:
+        description: "CPython version for a signing rehearsal only (default 3.14.7)."
+        type: string
 
 env:
   FORCE_COLOR: 1
@@ -26,12 +34,32 @@ jobs:
     runs-on: ubuntu-latest
     environment: release-gate
     steps:
+      - if: ${{ inputs.rehearse-signing && (inputs.dry-run || inputs.sha != '') }}
+        run: |
+          echo "::error::A signing rehearsal cannot use dry-run or a build SHA."
+          exit 1
+      - if: ${{ !inputs.rehearse-signing && inputs.python-version != '' }}
+        run: |
+          echo "::error::Select rehearse-signing to specify a CPython version."
+          exit 1
       - run: echo "Release approved"
+
+  rehearse-signing:
+    needs: release-gate
+    if: ${{ inputs.rehearse-signing }}
+    uses: $/.github/workflows/rehearse-release-signing.yml
+    permissions:
+      contents: read
+      id-token: write
+    with:
+      tag: ${{ inputs.tag }}
+      python-version: ${{ inputs.python-version }}
 
   # Tags require a successful release deployment before the release job creates them.
   release-deployment:
     name: Record release deployment
     needs: release-gate
+    if: ${{ !inputs.rehearse-signing }}
     runs-on: ubuntu-latest
     environment: release
     steps:

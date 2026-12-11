@@ -138,7 +138,10 @@ class TestPythonInterpreter(unittest.TestCase):
         self.assertTrue(lzma.is_check_supported(lzma.CHECK_SHA256))
 
         bz2.compress(b"test")
-        zlib.compress(b"test")
+        self.assertEqual(zlib.decompress(zlib.compress(b"test")), b"test")
+        # Older Windows PCbuild projects still compile the upstream zlib sources.
+        if os.name != "nt" or sys.version_info >= (3, 14):
+            self.assertIn("zlib-ng", zlib.ZLIB_RUNTIME_VERSION)
 
     def test_ctypes(self):
         import ctypes

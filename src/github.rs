@@ -57,17 +57,18 @@ impl UploadRetries {
         retry_after
     }
 
-    fn retry_response(
+    fn pause_if_rate_limited(
         &mut self,
         pacer: &UploadPacer,
         status: StatusCode,
         headers: &HeaderMap,
     ) -> bool {
-        match status {
-            StatusCode::REQUEST_TIMEOUT => return true,
-            // GitHub has returned 403s without rate-limit headers during release uploads.
-            StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS => {}
-            _ => return false,
+        // GitHub has returned 403s without rate-limit headers during release uploads.
+        if !matches!(
+            status,
+            StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS
+        ) {
+            return false;
         }
 
         let delay = Self::rate_limit_delay(headers, SystemTime::now())
@@ -288,7 +289,13 @@ async fn upload_release_artifact(
                 let status = response.status();
                 let headers = response.headers();
                 let error = anyhow!("HTTP {status} uploading {filename}, headers: {headers:?}");
-                if !retries.retry_response(pacer, status, headers) {
+                if retries.pause_if_rate_limited(pacer, status, headers) {
+                    // The shared cooldown is already in effect while we read the body.
+                    match response.text().await {
+                        Ok(body) => eprintln!("HTTP {status} uploading {filename}, body: {body:?}"),
+                        Err(err) => eprintln!("Failed to read response body for {filename}: {err}"),
+                    }
+                } else if status != StatusCode::REQUEST_TIMEOUT {
                     return Err(error);
                 }
                 error
@@ -744,7 +751,7 @@ mod tests {
         let headers = HeaderMap::new();
         for seconds in [60, 120] {
             let start = Instant::now();
-            assert!(retries.retry_response(&pacer, StatusCode::FORBIDDEN, &headers));
+            assert!(retries.pause_if_rate_limited(&pacer, StatusCode::FORBIDDEN, &headers));
             assert!(pacer.cooldown.get().unwrap() >= start + Duration::from_secs(seconds));
         }
     }
@@ -761,14 +768,14 @@ mod tests {
                 let start = Instant::now();
                 let mut retries = UploadRetries::default();
                 let headers = HeaderMap::new();
-                let mut retry = |status| retries.retry_response(&pacer, status, &headers);
+                let mut pause = |status| retries.pause_if_rate_limited(&pacer, status, &headers);
                 let at = |seconds| start + Duration::from_secs(seconds);
 
                 for _ in 0..4 {
-                    assert!(retry(StatusCode::REQUEST_TIMEOUT));
+                    assert!(!pause(StatusCode::REQUEST_TIMEOUT));
                 }
                 assert!(pacer.cooldown.get().is_none());
-                assert!(retry(StatusCode::FORBIDDEN));
+                assert!(pause(StatusCode::FORBIDDEN));
                 assert_eq!(pacer.cooldown.get(), Some(at(60)));
 
                 let upload = || async {
@@ -782,14 +789,14 @@ mod tests {
                     headers.insert("retry-after", "80".parse().unwrap());
                     let mut other = UploadRetries::default();
                     let status = StatusCode::TOO_MANY_REQUESTS;
-                    assert!(other.retry_response(&pacer, status, &headers));
+                    assert!(other.pause_if_rate_limited(&pacer, status, &headers));
                 };
                 let (first, next, ()) = futures::join!(upload(), upload(), extend);
                 assert_eq!(first, Duration::from_secs(90));
                 assert_eq!(next, first);
 
                 // Only the earlier rate limit on this file should double its fallback.
-                assert!(retry(StatusCode::TOO_MANY_REQUESTS));
+                assert!(pause(StatusCode::TOO_MANY_REQUESTS));
                 assert_eq!(pacer.cooldown.get(), Some(at(90 + 120)));
             });
     }

@@ -72,11 +72,14 @@ if [[ "${PYBUILD_PLATFORM}" = macos* ]]; then
     EXTRA_TARGET_LDFLAGS="${EXTRA_TARGET_LDFLAGS} -Wl,-headerpad,40"
 fi
 
+# Keep engines in libcrypto. The x86_64 GNU sysroot's kernel headers are
+# too old to build AFALG as a standalone engine.
 LDFLAGS="${EXTRA_TARGET_LDFLAGS}" /usr/bin/perl ./Configure \
   --prefix=/tools/deps \
   --libdir=lib \
   "${OPENSSL_TARGET}" \
   shared \
+  no-dynamic-engine \
   no-legacy \
   no-tests \
   ${EXTRA_FLAGS}

@@ -80,6 +80,7 @@ libraries:
 - librt.so.1
 - libm.so.6
 - libc.so.6
+- libgcc_s.so.1 (depending on the Python version and architecture)
 - ld-linux-x86-64.so.2
 
 On Python 3.12 and earlier, the deprecated `crypt` module additionally

@@ -10,9 +10,9 @@ affect specific environments, packages, or use cases.
 
 ## If special keys do not work in the Python REPL
 
-If you attempt to run `python` and the backspace key doesn't
-erase characters or the arrow keys don't work as expected, this
-is because the executable can't find the *terminfo database*.
+If you run `python` and the backspace key doesn't erase characters or the
+arrow keys don't work as expected, the executable can't find the *terminfo
+database*.
 
 If this happens, the Python REPL will print the following warning
 message on startup:
@@ -23,44 +23,38 @@ using dumb terminal settings.
 ```
 
 When you type a special key like the backspace key, this is
-registered as a key press. There is special software (typically
-`readline` or `libedit`) that most interactive programs use
-that intercepts these special key presses and converts them into
-special behavior, such as moving the cursor back instead of
+registered as a key press. Most interactive programs use software such as
+`readline` or `libedit` to intercept these special key presses and convert
+them into special behavior, such as moving the cursor back instead of
 forward. But because computer environments are different,
 there needs to be some definition of how these special
 behaviors are performed. This is the *terminfo database*.
 
-When `readline` and `libedit` are compiled, there is
-typically a hard-coded set of search locations for the
-*terminfo database* baked into the built library. And when
-you build a program (like Python) locally, you link against
-`readline` or `libedit` and get these default locations
-*for free*.
+When `readline` or `libedit` is compiled, a set of search locations for the
+*terminfo database* is typically built into the library. When you build a
+program such as Python locally, you link against the library and get these
+default locations *for free*.
 
-These Python distributions compile and use their own version of
-`libedit` to avoid a dependency on what is (or isn't) installed on
-your system. This means that they do not use your system-provided
-libraries for reading the *terminfo database*. This version of
-`libedit` is configured to look for in locations that should work for
-most OSes (specifically, `/usr/share/terminfo` on macOS, and
-`/etc/terminfo`, `/lib/terminfo`, and `/usr/share/terminfo` on
-Linux, which should cover all major Linux distributions), but it is
-possible that your environment has it somewhere else. If your OS stores
-the *terminfo database* in an uncommon location, you can set the
-`TERMINFO_DIRS` environment variable so that `libedit` can find it.
+The Linux distributions build and use their own `libedit` to avoid depending
+on a system-provided `libedit`. The bundled `ncurses` library is configured to
+search `/etc/terminfo`, `/lib/terminfo`, and `/usr/share/terminfo` for the
+*terminfo database*. These locations cover most Linux distributions. If your
+system stores the database elsewhere, set `TERMINFO_DIRS` to its location.
 
-For instance, you may need to do something like:
+The macOS distributions use the system `libedit` and `libncurses` instead.
+Their terminfo lookup behavior comes from the system libraries.
+
+For instance, on Linux you may need to do something like:
 
 > $ TERMINFO_DIRS=/uncommon/place/terminfo install/bin/python3.10
 
-If you are running on a relatively standard OS and this does not work
-out of the box, please file a bug report so we can add the location of
+If you are running on a relatively standard Linux system and this does not
+work out of the box, please file a bug report so we can add the location of
 the *terminfo database* to the build.
 
 For convenience, a relatively recent copy of the terminfo database
-is distributed in the `share/terminfo` directory (`../../share/terminfo`
-relative to the `bin/python3` executable) in Linux distributions. Note
+is distributed in the `share/terminfo` directory (`../share/terminfo`
+relative to the `bin` directory) in Linux distributions. Note
 that ncurses and derived libraries don't know how to find this directory
 since they are configured to use absolute paths to the terminfo database
 and the absolute path of the Python distribution is obviously not known
@@ -89,7 +83,7 @@ Tix, either, so this project behaves similarly to those distributions.
 
 ## No `pip.exe` on Windows
 
-The Windows distributions have `pip` installed however no `Scripts/pip.exe`,
+The Windows distributions have `pip` installed, but no `Scripts/pip.exe`,
 `Scripts/pip3.exe`, and `Scripts/pipX.Y.exe` files are provided because
 the way these executables are built isn't portable. (It might be possible to
 change how these are built to make them portable.)
@@ -108,7 +102,7 @@ be linked by default. Failure to link against `libclang_rt` could result
 in a linker error due to an undefined symbol `___isOSVersionAtLeast`.
 
 To work around this linker failure, link against the static library
-`libclang_rt.<platform>.a` present in the Clang installation. e.g.
+`libclang_rt.<platform>.a` present in the Clang installation, such as
 `libclang_rt.osx.a`. You can find this library by invoking
 `clang --print-search-dirs` and looking in the `lib/darwin` directory
 under the printed `libraries` directory. An example path is
@@ -124,11 +118,9 @@ See <https://jonnyzzz.com/blog/2018/06/05/link-error-2/> and
 
 <a id="quirk-linux-libedit"></a>
 
-## Use of `libedit` on Linux
+## Use of `libedit` on Linux and macOS
 
-Python 3.10+ Linux distributions link against `libedit` (as opposed to
-`readline`) by default, as `libedit` is supported on 3.10+ outside of
-macOS.
+Python 3.10+ Linux and macOS distributions link against `libedit` by default.
 
 Most Python builds on Linux will link against `readline` because `readline`
 is the dominant library on Linux.

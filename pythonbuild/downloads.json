@@ -95,10 +95,10 @@
         "python_tag": "cp315"
     },
     "cpython-3.16": {
-        "url": "https://www.python.org/ftp/python/3.16.0/Python-3.16.0a2.tar.xz",
-        "size": 27664808,
-        "sha256": "5fb6a0b8b7a70af2ee1386edcfb832e9636a5331b2bf0376a06cac33c43aa0d0",
-        "version": "3.16.0a2",
+        "url": "https://www.python.org/ftp/python/3.16.0/Python-3.16.0a3.tar.xz",
+        "size": 26095644,
+        "sha256": "304f84f98efadb6ee5766bae648d64dff1779e5358de892d8b8720155066a8c1",
+        "version": "3.16.0a3",
         "licenses": [
             "Python-2.0",
             "CNRI-Python"

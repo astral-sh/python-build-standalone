@@ -2,9 +2,7 @@ diff --git a/Modules/_ctypes/callproc.c b/Modules/_ctypes/callproc.c
 index f42ff08f58..e0a698b6b2 100644
 --- a/Modules/_ctypes/callproc.c
 +++ b/Modules/_ctypes/callproc.c
-@@ -1446,34 +1446,8 @@ copy_com_pointer(PyObject *self, PyObject *args)
- }
- #else
+@@ -1448,30 +1448,4 @@ copy_com_pointer(PyObject *self, PyObject *args)
  #ifdef __APPLE__
 -#ifdef HAVE_DYLD_SHARED_CACHE_CONTAINS_PATH
 -#  ifdef HAVE_BUILTIN_AVAILABLE
@@ -36,5 +34,3 @@ index f42ff08f58..e0a698b6b2 100644
 -#endif
 +    __builtin_available(macOS 11.0, iOS 14.0, tvOS 14.0, watchOS 7.0, *)
  
- static PyObject *py_dyld_shared_cache_contains_path(PyObject *self, PyObject *args)
- {

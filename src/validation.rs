@@ -15,7 +15,7 @@ use {
             PT_GNU_RELRO, PT_GNU_STACK, PT_LOAD, PT_NOTE, SHN_UNDEF, STB_GLOBAL, STB_WEAK,
             STV_DEFAULT, STV_HIDDEN,
         },
-        macho::{LC_CODE_SIGNATURE, MH_OBJECT, MH_TWOLEVEL, MachHeader32, MachHeader64},
+        macho::{LC_CODE_SIGNATURE, MH_DYLIB, MH_OBJECT, MH_TWOLEVEL, MachHeader32, MachHeader64},
         read::{
             elf::{Dyn, FileHeader, ProgramHeader, SectionHeader, Sym},
             macho::{LoadCommandVariant, MachHeader, Nlist, Section, Segment},
@@ -130,8 +130,6 @@ const PE_ALLOWED_LIBRARIES: &[&str] = &[
     "python3t_d.dll",
     "python39.dll",
     "python39_d.dll",
-    "python310.dll",
-    "python310_d.dll",
     "python311.dll",
     "python311_d.dll",
     "python312.dll",
@@ -359,16 +357,6 @@ static DARWIN_ALLOWED_DYLIBS: Lazy<Vec<MachOAllowedDylib>> = Lazy::new(|| {
             MachOAllowedDylib {
                 name: "@rpath/libssl.3.dylib".to_string(),
                 max_compatibility_version: "3.0.0".try_into().unwrap(),
-                required: false,
-            },
-            MachOAllowedDylib {
-                name: "@rpath/libpython3.10.dylib".to_string(),
-                max_compatibility_version: "3.10.0".try_into().unwrap(),
-                required: false,
-            },
-            MachOAllowedDylib {
-                name: "@rpath/libpython3.10d.dylib".to_string(),
-                max_compatibility_version: "3.10.0".try_into().unwrap(),
                 required: false,
             },
             MachOAllowedDylib {
@@ -804,7 +792,9 @@ const GLOBAL_EXTENSIONS: &[&str] = &[
     "_symtable",
     "_thread",
     "_tkinter",
+    "_tokenize",
     "_tracemalloc",
+    "_typing",
     "_warnings",
     "_weakref",
     "_uuid",
@@ -829,30 +819,16 @@ const GLOBAL_EXTENSIONS: &[&str] = &[
     "zlib",
 ];
 
-// _tokenize added in 3.11.
-// _typing added in 3.11.
-// _testsinglephase added in 3.12.
 // _sha256 and _sha512 merged into _sha2 in 3.12.
 // _xxinterpchannels added in 3.12.
 // audioop removed in 3.13.
 
-const GLOBAL_EXTENSIONS_PYTHON_3_10: &[&str] =
+const GLOBAL_EXTENSIONS_PYTHON_3_11: &[&str] =
     &["audioop", "_sha256", "_sha512", "_xxsubinterpreters"];
-
-const GLOBAL_EXTENSIONS_PYTHON_3_11: &[&str] = &[
-    "audioop",
-    "_sha256",
-    "_sha512",
-    "_tokenize",
-    "_typing",
-    "_xxsubinterpreters",
-];
 
 const GLOBAL_EXTENSIONS_PYTHON_3_12: &[&str] = &[
     "audioop",
     "_sha2",
-    "_tokenize",
-    "_typing",
     "_xxinterpchannels",
     "_xxsubinterpreters",
 ];
@@ -864,8 +840,6 @@ const GLOBAL_EXTENSIONS_PYTHON_3_13: &[&str] = &[
     "_sha2",
     "_suggestions",
     "_sysconfig",
-    "_tokenize",
-    "_typing",
 ];
 
 const GLOBAL_EXTENSIONS_PYTHON_3_14: &[&str] = &[
@@ -876,8 +850,6 @@ const GLOBAL_EXTENSIONS_PYTHON_3_14: &[&str] = &[
     "_sha2",
     "_suggestions",
     "_sysconfig",
-    "_tokenize",
-    "_typing",
     "_hmac",
     "_types",
     "_zstd",
@@ -892,11 +864,23 @@ const GLOBAL_EXTENSIONS_PYTHON_3_15: &[&str] = &[
     "_sha2",
     "_suggestions",
     "_sysconfig",
-    "_tokenize",
-    "_typing",
     "_hmac",
     "_types",
     "_zstd",
+];
+
+const GLOBAL_EXTENSIONS_PYTHON_3_16: &[&str] = &[
+    "_interpchannels",
+    "_interpqueues",
+    "_interpreters",
+    "_remote_debugging",
+    "_sha2",
+    "_suggestions",
+    "_sysconfig",
+    "_hmac",
+    "_types",
+    "_zstd",
+    "math.integer",
 ];
 
 const GLOBAL_EXTENSIONS_MACOS: &[&str] = &["_scproxy"];
@@ -938,18 +922,6 @@ const GLOBAL_EXTENSIONS_WINDOWS_PRE_3_13: &[&str] = &["_msi"];
 
 /// Extension modules not present in Windows static builds.
 const GLOBAL_EXTENSIONS_WINDOWS_NO_STATIC: &[&str] = &["_testinternalcapi", "_tkinter"];
-
-/// Python 3.10 does not record MODSHARED_NAMES in sysconfig.
-const SHARED_LIBRARY_EXTENSIONS_310: &[&str] = &[
-    "_crypt",
-    "_ctypes_test",
-    "_dbm",
-    "_testbuffer",
-    "_testcapi",
-    "_testimportmultiple",
-    "_testmultiphase",
-    "_tkinter",
-];
 
 fn allowed_dylibs_for_triple(triple: &str) -> Vec<MachOAllowedDylib> {
     match triple {
@@ -1634,11 +1606,17 @@ fn validate_macho<Mach: MachHeader<Endian = Endianness>>(
 
     let end_of_load_commands =
         std::mem::size_of_val(header) as u64 + header.sizeofcmds(endian) as u64;
+    let mut required_headerpad = if has_code_signature { 0 } else { 16 };
+    if header.filetype(endian) == MH_DYLIB {
+        // Reserve MAXPATHLEN bytes for an absolute install name in addition to
+        // any space needed for LC_CODE_SIGNATURE.
+        required_headerpad += 1024;
+    }
     if header.filetype(endian) != MH_OBJECT
-        && end_of_load_commands + if has_code_signature { 0 } else { 16 } > lowest_file_offset
+        && end_of_load_commands + required_headerpad > lowest_file_offset
     {
         context.errors.push(format!(
-            "{}: Insufficient headerpad between end of load commands {end_of_load_commands:#x} and beginning of code {lowest_file_offset:#x}",
+            "{}: Insufficient headerpad between end of load commands {end_of_load_commands:#x} and beginning of code {lowest_file_offset:#x}, need {required_headerpad} bytes",
             path.display(),
         ));
     }
@@ -1869,9 +1847,6 @@ fn validate_extension_modules(
     let mut wanted = BTreeSet::from_iter(GLOBAL_EXTENSIONS.iter().copied());
 
     match python_major_minor {
-        "3.10" => {
-            wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_10);
-        }
         "3.11" => {
             wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_11);
         }
@@ -1884,8 +1859,11 @@ fn validate_extension_modules(
         "3.14" => {
             wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_14);
         }
-        "3.15" | "3.16" => {
+        "3.15" => {
             wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_15);
+        }
+        "3.16" => {
+            wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_16);
         }
         _ => {
             panic!("unhandled Python version: {python_major_minor}");
@@ -1895,7 +1873,7 @@ fn validate_extension_modules(
     if is_macos {
         wanted.extend(GLOBAL_EXTENSIONS_POSIX);
 
-        if matches!(python_major_minor, "3.10" | "3.11" | "3.12") {
+        if matches!(python_major_minor, "3.11" | "3.12") {
             wanted.extend(GLOBAL_EXTENSIONS_POSIX_PRE_3_13);
         }
 
@@ -1905,7 +1883,7 @@ fn validate_extension_modules(
     if is_windows {
         wanted.extend(GLOBAL_EXTENSIONS_WINDOWS);
 
-        if matches!(python_major_minor, "3.10" | "3.11" | "3.12") {
+        if matches!(python_major_minor, "3.11" | "3.12") {
             wanted.extend(GLOBAL_EXTENSIONS_WINDOWS_PRE_3_13);
         }
 
@@ -1923,15 +1901,15 @@ fn validate_extension_modules(
     if is_linux {
         wanted.extend(GLOBAL_EXTENSIONS_POSIX);
 
-        if matches!(python_major_minor, "3.10" | "3.11" | "3.12") {
+        if matches!(python_major_minor, "3.11" | "3.12") {
             wanted.extend(GLOBAL_EXTENSIONS_POSIX_PRE_3_13);
         }
 
-        if matches!(python_major_minor, "3.10" | "3.11" | "3.12") {
+        if matches!(python_major_minor, "3.11" | "3.12") {
             wanted.extend(GLOBAL_EXTENSIONS_LINUX_PRE_3_13);
         }
 
-        if !is_linux_musl && matches!(python_major_minor, "3.10" | "3.11" | "3.12") {
+        if !is_linux_musl && matches!(python_major_minor, "3.11" | "3.12") {
             wanted.insert("ossaudiodev");
         }
     }
@@ -1947,7 +1925,7 @@ fn validate_extension_modules(
         if !static_crt {
             wanted.insert("_testcapi");
 
-            if !matches!(python_major_minor, "3.10" | "3.11" | "3.12") {
+            if !matches!(python_major_minor, "3.11" | "3.12") {
                 wanted.insert("_testlimitedcapi");
             }
         }
@@ -2098,9 +2076,7 @@ fn validate_distribution(
             )
         })?;
 
-    let python_major_minor = if dist_filename.starts_with("cpython-3.10.") {
-        "3.10"
-    } else if dist_filename.starts_with("cpython-3.11.") {
+    let python_major_minor = if dist_filename.starts_with("cpython-3.11.") {
         "3.11"
     } else if dist_filename.starts_with("cpython-3.12.") {
         "3.12"
@@ -2364,8 +2340,6 @@ fn validate_distribution(
     let json = json.as_ref().unwrap();
     let posix_shared_modules: BTreeSet<&str> = if triple.contains("windows") || is_static {
         BTreeSet::new()
-    } else if python_major_minor == "3.10" {
-        SHARED_LIBRARY_EXTENSIONS_310.iter().copied().collect()
     } else {
         json.python_config_vars
             .get("MODSHARED_NAMES")
@@ -2428,7 +2402,7 @@ fn validate_distribution(
             } else if name == "_warnings" {
                 // But not on Python 3.13 on Windows
                 if triple.contains("-windows-") {
-                    matches!(python_major_minor, "3.10" | "3.11" | "3.12")
+                    matches!(python_major_minor, "3.11" | "3.12")
                 } else {
                     true
                 }

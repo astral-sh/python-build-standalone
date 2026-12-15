@@ -352,7 +352,7 @@ def _render_make_data(extra_cflags: dict[bytes, list[bytes]]) -> bytes:
 def _parse_setup_stdlib(
     setup_stdlib_lines: Iterable[bytes],
 ) -> tuple[dict[str, bytes], dict[str, str]]:
-    extension_pattern = re.compile(rb"^@MODULE_[A-Z0-9_]+_TRUE@([a-z0-9_]+\s+.*)$")
+    extension_pattern = re.compile(rb"^@MODULE_[A-Z0-9_]+_TRUE@([a-z0-9_.]+\s+.*)$")
     module_lines: dict[str, bytes] = {}
     module_linkage: dict[str, str] = {}
 
@@ -373,7 +373,7 @@ def _parse_setup_stdlib(
 
         if match := extension_pattern.match(line):
             line = match.group(1)
-            name = line.split()[0].decode("ascii")
+            name = line.split()[0].decode("ascii").removesuffix(".__init__")
             module_lines[name] = line
             module_linkage[name] = section
 
@@ -514,7 +514,7 @@ def _configured_setup_lines(
         for name, line in current_setup_lines.items():
             parsed = parse_setup_line(line, python_version)
             if parsed and parsed["posix_obj_paths"]:
-                setup_lines.setdefault(name, line)
+                setup_lines.setdefault(name.removesuffix(".__init__"), line)
     return setup_lines
 
 
@@ -601,7 +601,7 @@ def configured_extension_modules(
         policy = extension_modules[name]
         in_core = name not in built_modules
         extension_info = ExtensionInfo(
-            init_fn=builtin_modules.get(name, f"PyInit_{name}"),
+            init_fn=builtin_modules.get(name, f"PyInit_{name.rsplit('.', 1)[-1]}"),
             in_core=in_core,
             setup_line=name.encode("ascii"),
             required_targets=policy.get("required-targets"),
@@ -622,7 +622,8 @@ def configured_extension_modules(
             )
 
         setup_line = setup_lines[name]
-        linker_flags = config_vars.get(f"MODULE_{name.upper()}_LDFLAGS", "")
+        module_key = name.upper().replace(".", "_")
+        linker_flags = config_vars.get(f"MODULE_{module_key}_LDFLAGS", "")
         if linker_flags:
             setup_line += f" {linker_flags}".encode("ascii")
 

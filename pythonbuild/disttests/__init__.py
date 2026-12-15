@@ -46,6 +46,15 @@ if "TERMINFO_DIRS" not in os.environ:
 
 
 class TestPythonInterpreter(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "darwin", "macOS linker stub")
+    def test_libpython_stub(self):
+        import sysconfig
+
+        dylib = Path(INSTALL_ROOT) / "lib" / sysconfig.get_config_var("LDLIBRARY")
+        stub = dylib.with_suffix(".tbd.in")
+        self.assertTrue(stub.is_file(), f"Missing linker stub: {stub}")
+        self.assertIn(f"@rpath/{dylib.name}", stub.read_text())
+
     @unittest.skipUnless(sys.platform in ("darwin", "linux"), "Unix extension linkage")
     def test_extension_linkage(self):
         self.assertIn("_io", sys.builtin_module_names)
@@ -478,6 +487,12 @@ assert errors == ["main thread is not in main loop"], errors
             msg=f"{sys.hash_info.algorithm=!r} is not siphash",
         )
 
+    @unittest.skipUnless(os.name == "posix", "tzset requires Unix")
+    def test_tzset(self):
+        import time
+
+        self.assertIsNone(time.tzset())
+
     def test_libc_identity(self):
         def assertLibc(value):
             for libc in ("-gnu", "-musl"):
@@ -521,6 +536,33 @@ assert errors == ["main thread is not in main loop"], errors
 
         with self.subTest(msg="weird argv[0]"):
             assertPythonWorks(Path(sys.executable), argv0="/dev/null")
+
+    @unittest.skipIf(os.name == "nt", "no bin directory on Windows")
+    def test_venv_base_exec_prefix_with_symlinked_bin(self):
+        with tempfile.TemporaryDirectory(prefix="disttests-") as t:
+            tmpdir = Path(t)
+            venv = tmpdir / "venv"
+            subprocess.check_call(
+                [sys.executable, "-m", "venv", "--symlinks", "--without-pip", venv]
+            )
+
+            # Only bin is symlinked, so the alias has no sibling lib directory.
+            base = Path(sys.executable).resolve()
+            alias = tmpdir / "bin alias"
+            alias.symlink_to(base.parent, target_is_directory=True)
+            python = venv / "bin" / "python"
+            python.unlink()
+            python.symlink_to(alias / base.name)
+
+            # The venv should retain the base interpreter's exec_prefix.
+            # See https://github.com/python/cpython/pull/127974.
+            base_exec_prefix = subprocess.check_output(
+                [python, "-I", "-c", "import sys; print(sys.base_exec_prefix)"],
+                text=True,
+            ).strip()
+            self.assertEqual(
+                Path(base_exec_prefix).resolve(), Path(sys.base_exec_prefix).resolve()
+            )
 
     @unittest.skipUnless(sys.platform == "linux", "Linux-specific socket constant")
     # TODO(jjh) remove when musl builds use a sysroot

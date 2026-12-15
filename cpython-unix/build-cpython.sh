@@ -187,7 +187,9 @@ patch -p1 -i "${ROOT}/patch-ctypes-callproc.patch"
 # On Windows, CPython looks for the Tcl/Tk libraries relative to the base prefix,
 # which we want. But on Unix, it doesn't. This patch applies similar behavior on Unix,
 # thereby ensuring that the Tcl/Tk libraries are found in the correct location.
-if [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_14}" ]; then
+if [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_16}" ]; then
+    patch -p1 -i "${ROOT}/patch-tkinter-3.16.patch"
+elif [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_14}" ]; then
     patch -p1 -i "${ROOT}/patch-tkinter-3.14.patch"
 elif [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_13}" ]; then
     patch -p1 -i "${ROOT}/patch-tkinter-3.13.patch"
@@ -271,10 +273,8 @@ if [ "${PYTHON_MAJMIN_VERSION}" = 3.14 ]; then
 fi
 
 # Ensure the new build-details.json file reports relocatable paths.
-# There is not yet a flag in ./configure for this, sadly.
-if [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_16}" ]; then
-    patch -p1 -i "${ROOT}/patch-python-relative-build-details-3.16.patch"
-elif [ "${PYTHON_MAJMIN_VERSION}" = "3.15" ]; then
+# CPython 3.16+ generates relative paths by default.
+if [ "${PYTHON_MAJMIN_VERSION}" = "3.15" ]; then
     patch -p1 -i "${ROOT}/patch-python-relative-build-details-3.15.patch"
 elif [ "${PYTHON_MAJMIN_VERSION}" = "3.14" ]; then
     patch -p1 -i "${ROOT}/patch-python-relative-build-details.patch"
@@ -322,13 +322,9 @@ if [ -n "${PYTHON_MEETS_MAXIMUM_VERSION_3_15}" ]; then
 fi
 
 # glibc added statx in glibc 2.28. Fallback to using a raw syscall.
-# Backport of https://github.com/python/cpython/pull/159043 for 3.15+
-if [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_15}" ]; then
-    if [ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_16}" ]; then
-        patch -p1 -i "${ROOT}/patch-statx-syscall-3.16.patch"
-    else
-        patch -p1 -i "${ROOT}/patch-statx-syscall-3.15.patch"
-    fi
+# Backport of https://github.com/python/cpython/pull/159043, included in 3.16+
+if [ "${PYTHON_MAJMIN_VERSION}" = "3.15" ]; then
+    patch -p1 -i "${ROOT}/patch-statx-syscall-3.15.patch"
 fi
 
 # Most bits look at CFLAGS. But setup.py only looks at CPPFLAGS.
@@ -695,18 +691,15 @@ if [ -n "${CROSS_COMPILING}" ]; then
 
     # When cross-compiling, configure cannot detect if the target system has a
     # working tzset function in C. This influences whether or not the compiled
-    # python will end up with the time.tzset function or not. All linux targets,
-    # however, should have a working tzset function via libc. So we manually
-    # indicate this to the configure script.
-    if [[ "${PYBUILD_PLATFORM}" != macos* ]]; then
-        CONFIGURE_FLAGS="${CONFIGURE_FLAGS} ac_cv_working_tzset=yes"
-    fi
+    # python will end up with the time.tzset function or not. All linux and
+    # macOS targets, however, have a working tzset function via libc.
+    # Manually indicate this to the configure script.
+    CONFIGURE_FLAGS="${CONFIGURE_FLAGS} ac_cv_working_tzset=yes"
 
     # Musl reports only the currently mapped portion of the main thread's
     # stack. Cross-compilation prevents configure from detecting this, so
     # have CPython use the process stack limit when setting recursion limits.
-    # TODO: Check whether Python 3.16 needs these settings when updating to its next release.
-    if [[ "${TARGET_TRIPLE}" == *-linux-musl && "${PYTHON_MAJMIN_VERSION}" = "3.15" ]]; then
+    if [[ "${TARGET_TRIPLE}" == *-linux-musl && -n "${PYTHON_MEETS_MINIMUM_VERSION_3_15}" ]]; then
         CONFIGURE_FLAGS="${CONFIGURE_FLAGS} ac_cv_unreliable_pthread_getattr_np=yes"
         # Musl also defaults new threads to 128 KiB stacks. Match CPython's
         # native configure check, which sets the executable's stack size.
@@ -778,6 +771,12 @@ patch -p1 -i "${ROOT}/patch-python-getpath-library.patch"
 # Python 3.14 and later include the fix.
 if [ -n "${PYTHON_MEETS_MAXIMUM_VERSION_3_13}" ]; then
     patch -p1 -i "${ROOT}/patch-getpath-use-base_executable-for-executable_dir.patch"
+
+    # Look for lib-dynload under the detected prefix before searching from
+    # the executable, which may be outside the installation (e.g. embedding).
+    # This required the patch-python-getpath-backport-3.XX.patches above.
+    # Backport https://github.com/python/cpython/pull/127974 from Python 3.14.
+    patch -p1 -i "${ROOT}/patch-getpath-exec-prefix.patch"
 fi
 
 # We patched configure.ac above. Reflect those changes.
@@ -811,6 +810,12 @@ cat ../Makefile.extra >> Makefile
 # shared libraries.
 if [[ -z "${CPYTHON_STATIC}" ]]; then
     printf '\nRUNSHARED := $(RUNSHARED):%s/deps/lib\n' "${TOOLS_PATH}" >> Makefile
+fi
+
+if [[ "${PYBUILD_PLATFORM}" = macos* && -z "${CPYTHON_STATIC}" ]]; then
+    # Leave room for installers like uv to replace libpython's @rpath install
+    # name with its absolute path without padding every extension module.
+    printf '\n$(LDLIBRARY): PY_CORE_LDFLAGS += -Wl,-headerpad_max_install_names\n' >> Makefile
 fi
 
 # In Python 3.11, both install targets write to lib-dynload. Finish
@@ -885,6 +890,12 @@ if [ "${PYBUILD_SHARED}" = "1" ]; then
         install_name_tool \
             -change /tools/deps/lib/libz.1.dylib /usr/lib/libz.1.dylib \
             "${ROOT}/out/python/install/lib/${LIBPYTHON_SHARED_LIBRARY_BASENAME}"
+
+        # generate tbd files from the libpython dylib. Installers can modify
+        # this with the install path if desired.
+        xcrun tapi stubify --filetype=tbd-v4 \
+            -o "${LIBPYTHON_SHARED_LIBRARY%.dylib}.tbd.in" \
+            "${LIBPYTHON_SHARED_LIBRARY}"
 
         if [ -n "${PYTHON_BINARY_SUFFIX}" ]; then
             install_name_tool \

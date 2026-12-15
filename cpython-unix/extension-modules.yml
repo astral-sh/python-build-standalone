@@ -346,6 +346,7 @@ _lzma:
     - lzma
 
 _math_integer:
+  maximum-python-version: "3.15"
   minimum-python-version: "3.15"
   sources:
    - mathintegermodule.c
@@ -990,6 +991,11 @@ math:
     - mathmodule.c
   links:
     - m
+
+math.integer:
+  minimum-python-version: "3.16"
+  sources:
+    - mathintegermodule.c
 
 mmap:
   sources:

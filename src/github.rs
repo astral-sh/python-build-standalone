@@ -40,7 +40,6 @@ use {
 #[derive(Default)]
 struct UploadRetries {
     rate_limits: u32,
-    retried_unknown_403: bool,
 }
 
 impl UploadRetries {
@@ -50,22 +49,12 @@ impl UploadRetries {
         pacer: &UploadPacer,
         status: StatusCode,
         headers: &HeaderMap,
-        body: &str,
     ) -> bool {
         match status {
             StatusCode::REQUEST_TIMEOUT => return true,
+            // GitHub has returned 403s without rate-limit headers during release uploads.
             StatusCode::FORBIDDEN | StatusCode::TOO_MANY_REQUESTS => {}
             _ => return false,
-        }
-
-        let message = body.to_ascii_lowercase();
-        if status == StatusCode::FORBIDDEN
-            && (message.contains("permission denied")
-                || message.contains("not have permission")
-                || message.contains("resource not accessible")
-                || message.contains("write access to repository not granted"))
-        {
-            return false;
         }
 
         let seconds = |name: &str| headers.get(name)?.to_str().ok()?.parse::<u32>().ok();
@@ -79,26 +68,9 @@ impl UploadRetries {
             retry_after = reset.duration_since(SystemTime::now()).ok();
         }
 
-        // GitHub can signal a secondary limit in the body alone.
-        let delay = if status == StatusCode::TOO_MANY_REQUESTS
-            || retry_after.is_some()
-            || exhausted
-            || message.contains("secondary rate limit")
-            || message.contains("rate limit exceeded")
-            || message.contains("abuse detection")
-        {
-            let delay = retry_after
-                .unwrap_or_else(|| Duration::from_secs(60 * 2_u64.pow(self.rate_limits)));
-            self.rate_limits += 1;
-            delay
-        } else {
-            // Give an unfamiliar or unreadable 403 one chance to recover.
-            if self.retried_unknown_403 {
-                return false;
-            }
-            self.retried_unknown_403 = true;
-            Duration::from_secs(60)
-        };
+        let delay =
+            retry_after.unwrap_or_else(|| Duration::from_secs(60 * 2_u64.pow(self.rate_limits)));
+        self.rate_limits += 1;
         pacer.pause_until(Instant::now() + delay);
         eprintln!("HTTP {status}: pausing GitHub uploads for {delay:?}");
         true
@@ -312,14 +284,9 @@ async fn upload_release_artifact(
             Ok(response) if response.status().is_success() => return Ok(()),
             Ok(response) => {
                 let status = response.status();
-                let headers = response.headers().clone();
-                let body = response
-                    .text()
-                    .await
-                    .unwrap_or_else(|e| format!("error reading body: {e}"));
-                let error =
-                    anyhow!("HTTP {status} uploading {filename}: {body:?}, headers: {headers:?}");
-                if !retries.retry_response(pacer, status, &headers, &body) {
+                let headers = response.headers();
+                let error = anyhow!("HTTP {status} uploading {filename}, headers: {headers:?}");
+                if !retries.retry_response(pacer, status, headers) {
                     return Err(error);
                 }
                 error
@@ -752,19 +719,15 @@ mod tests {
     }
 
     #[test]
-    fn ambiguous_403_gets_one_retry() {
+    fn repeated_403s_without_headers_extend_the_cooldown() {
         let pacer = UploadPacer::default();
         let mut retries = UploadRetries::default();
         let headers = HeaderMap::new();
-        let mut retry =
-            |body| retries.retry_response(&pacer, StatusCode::FORBIDDEN, &headers, body);
-        assert!(!retry("Resource not accessible by integration"));
-        assert!(!retry("Permission denied"));
-        assert!(pacer.cooldown.get().is_none());
-        assert!(retry("Please wait a few minutes before you try again."));
-        let deadline = pacer.cooldown.get().unwrap();
-        assert!(!retry(""));
-        assert_eq!(pacer.cooldown.get(), Some(deadline));
+        for seconds in [60, 120] {
+            let start = Instant::now();
+            assert!(retries.retry_response(&pacer, StatusCode::FORBIDDEN, &headers));
+            assert!(pacer.cooldown.get().unwrap() >= start + Duration::from_secs(seconds));
+        }
     }
 
     #[test]
@@ -779,16 +742,14 @@ mod tests {
                 let start = Instant::now();
                 let mut retries = UploadRetries::default();
                 let headers = HeaderMap::new();
-                let mut retry =
-                    |status, body| retries.retry_response(&pacer, status, &headers, body);
-                let limited = "You have exceeded a secondary rate limit.";
+                let mut retry = |status| retries.retry_response(&pacer, status, &headers);
                 let at = |seconds| start + Duration::from_secs(seconds);
 
                 for _ in 0..4 {
-                    assert!(retry(StatusCode::REQUEST_TIMEOUT, ""));
+                    assert!(retry(StatusCode::REQUEST_TIMEOUT));
                 }
                 assert!(pacer.cooldown.get().is_none());
-                assert!(retry(StatusCode::FORBIDDEN, limited));
+                assert!(retry(StatusCode::FORBIDDEN));
                 assert_eq!(pacer.cooldown.get(), Some(at(60)));
 
                 let upload = || async {
@@ -802,14 +763,14 @@ mod tests {
                     headers.insert("retry-after", "80".parse().unwrap());
                     let mut other = UploadRetries::default();
                     let status = StatusCode::TOO_MANY_REQUESTS;
-                    assert!(other.retry_response(&pacer, status, &headers, ""));
+                    assert!(other.retry_response(&pacer, status, &headers));
                 };
                 let (first, next, ()) = futures::join!(upload(), upload(), extend);
                 assert_eq!(first, Duration::from_secs(90));
                 assert_eq!(next, first);
 
                 // Only the earlier rate limit on this file should double its fallback.
-                assert!(retry(StatusCode::TOO_MANY_REQUESTS, ""));
+                assert!(retry(StatusCode::TOO_MANY_REQUESTS));
                 assert_eq!(pacer.cooldown.get(), Some(at(90 + 120)));
             });
     }

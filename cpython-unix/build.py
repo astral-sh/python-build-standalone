@@ -690,7 +690,9 @@ def python_build_info(
         if info.get("build-mode") == "shared":
             shared_dir = extra_metadata["python_config_vars"]["DESTSHARED"].strip("/")
             extension_suffix = extra_metadata["python_config_vars"]["EXT_SUFFIX"]
-            entry["shared_lib"] = "%s/%s%s" % (shared_dir, extension, extension_suffix)
+            # makesetup retains the __init__ component in package filenames.
+            module_path = d["extension"].replace(".", "/")
+            entry["shared_lib"] = f"{shared_dir}/{module_path}{extension_suffix}"
 
         add_licenses_to_extension_entry(entry)
 

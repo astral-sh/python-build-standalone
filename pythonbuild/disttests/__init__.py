@@ -678,6 +678,22 @@ assert errors == ["main thread is not in main loop"], errors
                     self.assertEqual(result.stx_ino, expected.st_ino)
                     self.assertEqual(result.stx_size, expected.st_size)
 
+    @unittest.skipUnless(os.name == "posix", "Unix build flags")
+    def test_build_only_flags(self):
+        import sysconfig
+
+        for key in ("CFLAGS", "CPPFLAGS", "LDFLAGS", "LDSHARED", "LDCXXSHARED"):
+            with self.subTest(key=key):
+                flags = (sysconfig.get_config_var(key) or "").split()
+                self.assertNotIn("-Wl,-headerpad,40", flags)
+                self.assertNotIn("-Werror=unguarded-availability-new", flags)
+                self.assertNotIn("-fdebug-default-version=4", flags)
+
+        if sys.platform == "darwin":
+            self.assertIn(
+                "-Wl,-headerpad,40", sysconfig.get_config_var("BLDSHARED").split()
+            )
+
     def test_linux_uapi_not_in_sysconfig(self):
         import sysconfig
 

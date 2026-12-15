@@ -324,10 +324,11 @@ fi
 # So we need to set both.
 CFLAGS="${EXTRA_TARGET_CFLAGS} -fPIC -I${TOOLS_PATH}/deps/include -I${TOOLS_PATH}/deps/include/ncursesw"
 LDFLAGS="${EXTRA_TARGET_LDFLAGS} -L${TOOLS_PATH}/deps/lib"
+CFLAGS_NODIST=""
+LDFLAGS_NODIST=""
 
 # Python 3.16+ can require half-float helpers with newer libgcc_s symbol versions.
 # Request these helpers explicitly so the linker pulls them from libgcc.a.
-LDFLAGS_NODIST=""
 if [[ -n "${PYTHON_MEETS_MINIMUM_VERSION_3_16}" ]]; then
     case "${TARGET_TRIPLE}" in
         aarch64-unknown-linux-gnu)
@@ -363,7 +364,7 @@ if [[ "${PYBUILD_PLATFORM}" = macos* ]]; then
     CFLAGS="${CFLAGS} -I${TOOLS_PATH}/deps/include/uuid"
 
     # Prevent using symbols not supported by current macOS SDK target.
-    CFLAGS="${CFLAGS} -Werror=unguarded-availability-new"
+    CFLAGS_NODIST="${CFLAGS_NODIST} -Werror=unguarded-availability-new"
 fi
 
 # Always build against libedit instead of the default of readline.
@@ -391,7 +392,7 @@ fi
 # on a toolchain that doesn't make sure there's enough space by default
 # so give it plenty of space.
 if [[ "${PYBUILD_PLATFORM}" = macos* ]]; then
-    LDFLAGS="${LDFLAGS} -Wl,-headerpad,40"
+    LDFLAGS_NODIST="${LDFLAGS_NODIST} -Wl,-headerpad,40"
 fi
 
 CPPFLAGS=$CFLAGS
@@ -777,7 +778,7 @@ autoconf
 
 # Ensure `CFLAGS` are propagated to JIT compilation for 3.13+ (note this variable has no effect on
 # 3.12 and earlier)
-CFLAGS_JIT="${CFLAGS}"
+CFLAGS_JIT="${CFLAGS} ${CFLAGS_NODIST}"
 
 # JIT stencils should not inherit target-wide stack hardening flags.
 CFLAGS_JIT+=" -fno-stack-protector -fno-stack-clash-protection"
@@ -792,7 +793,7 @@ fi
 
 BOLT_COMMON_FLAGS="${BOLT_COMMON_FLAGS:-}" BOLT_APPLY_FLAGS="${BOLT_APPLY_FLAGS:-}" \
     CFLAGS=$CFLAGS CPPFLAGS=$CFLAGS CFLAGS_JIT=$CFLAGS_JIT LDFLAGS=$LDFLAGS \
-    LDFLAGS_NODIST="${LDFLAGS_NODIST}" \
+    CFLAGS_NODIST="${CFLAGS_NODIST}" LDFLAGS_NODIST="${LDFLAGS_NODIST}" \
     ./configure ${CONFIGURE_FLAGS}
 
 # Supplement produced Makefile with our modifications.
@@ -1072,26 +1073,6 @@ def replace_in_all(search, replace):
     replace_in_file(SYSCONFIGDATA, search, replace)
 
 
-def replace_in_sysconfigdata(search, replace, keys):
-    """Replace a string in the sysconfigdata file for select keys."""
-    with open(SYSCONFIGDATA, "rb") as fh:
-        data = fh.read()
-
-    globals_dict = {}
-    locals_dict = {}
-    exec(data, globals_dict, locals_dict)
-    build_time_vars = locals_dict['build_time_vars']
-
-    for key in keys:
-        if key in build_time_vars:
-            build_time_vars[key] = build_time_vars[key].replace(search, replace)
-
-    with open(SYSCONFIGDATA, "wb") as fh:
-        fh.write(b'# system configuration generated and used by the sysconfig module\n')
-        fh.write(('build_time_vars = %s' % json.dumps(build_time_vars, indent=4, sort_keys=True)).encode("utf-8"))
-        fh.close()
-
-
 def format_sysconfigdata():
     """Reformat the sysconfigdata file to avoid implicit string concatenations.
 
@@ -1117,18 +1098,6 @@ def format_sysconfigdata():
 
 # Format sysconfig to ensure that string replacements take effect.
 format_sysconfigdata()
-
-# Remove `-Werror=unguarded-availability-new` from `CFLAGS` and `CPPFLAGS`.
-# These flags are passed along when building extension modules. In that context,
-# `-Werror=unguarded-availability-new` can cause builds that would otherwise
-# succeed to fail. While the issues raised by `-Werror=unguarded-availability-new`
-# are legitimate, enforcing them in extension modules is stricter than CPython's
-# own behavior.
-replace_in_sysconfigdata(
-    "-Werror=unguarded-availability-new",
-    "",
-    ["CFLAGS", "CPPFLAGS"],
-)
 
 # Remove the Xcode path from the compiler flags.
 #

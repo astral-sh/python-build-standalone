@@ -874,6 +874,22 @@ const GLOBAL_EXTENSIONS_PYTHON_3_15: &[&str] = &[
     "_zstd",
 ];
 
+const GLOBAL_EXTENSIONS_PYTHON_3_16: &[&str] = &[
+    "_interpchannels",
+    "_interpqueues",
+    "_interpreters",
+    "_remote_debugging",
+    "_sha2",
+    "_suggestions",
+    "_sysconfig",
+    "_tokenize",
+    "_typing",
+    "_hmac",
+    "_types",
+    "_zstd",
+    "math.integer",
+];
+
 const GLOBAL_EXTENSIONS_MACOS: &[&str] = &["_scproxy"];
 
 const GLOBAL_EXTENSIONS_POSIX: &[&str] = &[
@@ -1863,8 +1879,11 @@ fn validate_extension_modules(
         "3.14" => {
             wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_14);
         }
-        "3.15" | "3.16" => {
+        "3.15" => {
             wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_15);
+        }
+        "3.16" => {
+            wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_16);
         }
         _ => {
             panic!("unhandled Python version: {python_major_minor}");

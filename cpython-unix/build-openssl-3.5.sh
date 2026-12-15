@@ -67,6 +67,11 @@ EXTRA_FLAGS="${EXTRA_FLAGS} ${EXTRA_TARGET_CFLAGS}"
 # Shared libraries are used which need exported symbols
 EXTRA_FLAGS=${EXTRA_FLAGS//-fvisibility=hidden/}
 
+if [[ "${TARGET_TRIPLE}" == armv7-* ]]; then
+    # OpenSSL adds -latomic, but ARMv7 doesn't need it at runtime.
+    EXTRA_TARGET_LDFLAGS="${EXTRA_TARGET_LDFLAGS} -Wl,--as-needed"
+fi
+
 if [[ "${PYBUILD_PLATFORM}" = macos* ]]; then
     # Pad the Mach-O header to allow @rpath/@loader_path modifications
     EXTRA_TARGET_LDFLAGS="${EXTRA_TARGET_LDFLAGS} -Wl,-headerpad,40"

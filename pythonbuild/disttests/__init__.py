@@ -481,6 +481,12 @@ assert errors == ["main thread is not in main loop"], errors
             msg=f"{sys.hash_info.algorithm=!r} is not siphash",
         )
 
+    @unittest.skipUnless(os.name == "posix", "tzset requires Unix")
+    def test_tzset(self):
+        import time
+
+        self.assertIsNone(time.tzset())
+
     def test_libc_identity(self):
         def assertLibc(value):
             for libc in ("-gnu", "-musl"):

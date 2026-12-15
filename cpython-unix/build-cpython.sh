@@ -688,12 +688,10 @@ if [ -n "${CROSS_COMPILING}" ]; then
 
     # When cross-compiling, configure cannot detect if the target system has a
     # working tzset function in C. This influences whether or not the compiled
-    # python will end up with the time.tzset function or not. All linux targets,
-    # however, should have a working tzset function via libc. So we manually
-    # indicate this to the configure script.
-    if [[ "${PYBUILD_PLATFORM}" != macos* ]]; then
-        CONFIGURE_FLAGS="${CONFIGURE_FLAGS} ac_cv_working_tzset=yes"
-    fi
+    # python will end up with the time.tzset function or not. All linux and
+    # macOS targets, however, have a working tzset function via libc.
+    # Manually indicate this to the configure script.
+    CONFIGURE_FLAGS="${CONFIGURE_FLAGS} ac_cv_working_tzset=yes"
 
     # Musl reports only the currently mapped portion of the main thread's
     # stack. Cross-compilation prevents configure from detecting this, so

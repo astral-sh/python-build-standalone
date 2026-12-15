@@ -771,6 +771,12 @@ patch -p1 -i "${ROOT}/patch-python-getpath-library.patch"
 # Python 3.14 and later include the fix.
 if [ -n "${PYTHON_MEETS_MAXIMUM_VERSION_3_13}" ]; then
     patch -p1 -i "${ROOT}/patch-getpath-use-base_executable-for-executable_dir.patch"
+
+    # Look for lib-dynload under the detected prefix before searching from
+    # the executable, which may be outside the installation (e.g. embedding).
+    # This required the patch-python-getpath-backport-3.XX.patches above.
+    # Backport https://github.com/python/cpython/pull/127974 from Python 3.14.
+    patch -p1 -i "${ROOT}/patch-getpath-exec-prefix.patch"
 fi
 
 # We patched configure.ac above. Reflect those changes.

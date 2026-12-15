@@ -46,6 +46,15 @@ if "TERMINFO_DIRS" not in os.environ:
 
 
 class TestPythonInterpreter(unittest.TestCase):
+    @unittest.skipUnless(sys.platform == "darwin", "macOS linker stub")
+    def test_libpython_stub(self):
+        import sysconfig
+
+        dylib = Path(INSTALL_ROOT) / "lib" / sysconfig.get_config_var("LDLIBRARY")
+        stub = dylib.with_suffix(".tbd.in")
+        self.assertTrue(stub.is_file(), f"Missing linker stub: {stub}")
+        self.assertIn(f"@rpath/{dylib.name}", stub.read_text())
+
     @unittest.skipUnless(sys.platform in ("darwin", "linux"), "Unix extension linkage")
     def test_extension_linkage(self):
         self.assertIn("_io", sys.builtin_module_names)

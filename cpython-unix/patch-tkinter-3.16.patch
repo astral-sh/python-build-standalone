@@ -1,0 +1,121 @@
+diff --git a/Modules/_tkinter.c b/Modules/_tkinter.c
+--- a/Modules/_tkinter.c
++++ b/Modules/_tkinter.c
+@@ -118,6 +118,7 @@
+ #ifdef MS_WINDOWS
+ #include <conio.h>
+ #define WAIT_FOR_STDIN
++#endif
+ 
+ static PyObject *
+ _get_tcl_lib_path(void)
+@@ -136,7 +137,11 @@
+         }
+ 
+         /* Check expected location for an installed Python first */
++#ifdef MS_WINDOWS
+         PyObject* tmp_tcl_library_path = PyUnicode_FromString("\\tcl\\tcl" TCL_VERSION);
++#else
++        PyObject* tmp_tcl_library_path = PyUnicode_FromString("/lib/tcl" TCL_VERSION);
++#endif
+         if (tmp_tcl_library_path == NULL) {
+             Py_DECREF(prefix);
+             return NULL;
+@@ -181,7 +186,6 @@
+     }
+     return tcl_library_path;
+ }
+-#endif /* MS_WINDOWS */
+ 
+ #if defined(MS_WINDOWS) && TK_MAJOR_VERSION >= 9
+ static void
+@@ -705,6 +709,9 @@
+ {
+     TkappObject *v;
+     char *argv0;
++#ifndef MS_WINDOWS
++    int tcl_library_env_set = 0;
++#endif
+ #if TCL_MAJOR_VERSION < 9  /* Tcl 9.x is always threaded */
+     Tcl_Obj* threaded;
+ #endif
+@@ -852,14 +859,18 @@
+         PyMem_Free(args);
+     }
+ 
+-#ifdef MS_WINDOWS
+     {
+         PyObject *str_path;
+         PyObject *utf8_path;
++#ifdef MS_WINDOWS
+         DWORD ret;
+ 
+         ret = GetEnvironmentVariableW(L"TCL_LIBRARY", NULL, 0);
+         if (!ret && GetLastError() == ERROR_ENVVAR_NOT_FOUND) {
++#else
++        const char *env_val = getenv("TCL_LIBRARY");
++        if (!env_val || !env_val[0]) {
++#endif
+             str_path = _get_tcl_lib_path();
+             if (str_path == NULL && PyErr_Occurred()) {
+                 Py_DECREF(v);
+@@ -875,13 +886,21 @@
+                            "tcl_library",
+                            PyBytes_AS_STRING(utf8_path),
+                            TCL_GLOBAL_ONLY);
++#ifndef MS_WINDOWS
++                tcl_library_env_set = setenv("TCL_LIBRARY", PyBytes_AS_STRING(utf8_path), 1) == 0;
++#endif
+                 Py_DECREF(utf8_path);
+             }
+         }
+     }
+-#endif
+-
+-    if (Tcl_AppInit(v->interp) != TCL_OK) {
++
++    int app_rc = Tcl_AppInit(v->interp);
++#ifndef MS_WINDOWS
++    if (tcl_library_env_set) {
++        unsetenv("TCL_LIBRARY");
++    }
++#endif
++    if (app_rc != TCL_OK) {
+         PyObject *result = Tkinter_Error(v);
+         Py_DECREF((PyObject *)v);
+         return (TkappObject *)result;
+@@ -4105,7 +4124,34 @@
+                 PyMem_Free(wcs_path);
+             }
+ #else
++            int set_var = 0;
++            PyObject *str_path;
++            const char *path;
++            const char *env_val = getenv("TCL_LIBRARY");
++
++            if (!env_val || !env_val[0]) {
++                str_path = _get_tcl_lib_path();
++                if (str_path == NULL && PyErr_Occurred()) {
++                    Py_DECREF(cexe);
++                    Py_DECREF(m);
++                    return NULL;
++                }
++                if (str_path != NULL) {
++                    path = PyUnicode_AsUTF8(str_path);
++                    if (path == NULL) {
++                        Py_DECREF(cexe);
++                        Py_DECREF(m);
++                        return NULL;
++                    }
++                    set_var = setenv("TCL_LIBRARY", path, 1) == 0;
++                }
++            }
++
+             Tcl_FindExecutable(PyBytes_AS_STRING(cexe));
++
++            if (set_var) {
++                unsetenv("TCL_LIBRARY");
++            }
+ #endif /* MS_WINDOWS */
+         }
+         Py_XDECREF(cexe);

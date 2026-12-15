@@ -885,6 +885,12 @@ if [ "${PYBUILD_SHARED}" = "1" ]; then
             -change /tools/deps/lib/libz.1.dylib /usr/lib/libz.1.dylib \
             "${ROOT}/out/python/install/lib/${LIBPYTHON_SHARED_LIBRARY_BASENAME}"
 
+        # generate tbd files from the libpython dylib. Installers can modify
+        # this with the install path if desired.
+        xcrun tapi stubify --filetype=tbd-v4 \
+            -o "${LIBPYTHON_SHARED_LIBRARY%.dylib}.tbd.in" \
+            "${LIBPYTHON_SHARED_LIBRARY}"
+
         if [ -n "${PYTHON_BINARY_SUFFIX}" ]; then
             install_name_tool \
                 -change "/install/lib/${LIBPYTHON_SHARED_LIBRARY_BASENAME}" "@rpath/${LIBPYTHON_SHARED_LIBRARY_BASENAME}" \

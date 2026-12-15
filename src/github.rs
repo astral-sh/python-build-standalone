@@ -43,7 +43,20 @@ struct UploadRetries {
 }
 
 impl UploadRetries {
-    // https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api#exceeding-the-rate-limit
+    // When the primary quota is exhausted, both deadlines must pass before we retry.
+    // https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#handle-rate-limit-errors-appropriately
+    fn rate_limit_delay(headers: &HeaderMap, now: SystemTime) -> Option<Duration> {
+        let seconds = |name: &str| headers.get(name)?.to_str().ok()?.parse::<u32>().ok();
+        let retry_after = seconds("retry-after").map(|s| Duration::from_secs(s.into()));
+        if seconds("x-ratelimit-remaining") == Some(0)
+            && let Some(reset) = seconds("x-ratelimit-reset")
+        {
+            let reset = SystemTime::UNIX_EPOCH + Duration::from_secs(reset.into());
+            return retry_after.max(reset.duration_since(now).ok());
+        }
+        retry_after
+    }
+
     fn retry_response(
         &mut self,
         pacer: &UploadPacer,
@@ -57,19 +70,8 @@ impl UploadRetries {
             _ => return false,
         }
 
-        let seconds = |name: &str| headers.get(name)?.to_str().ok()?.parse::<u32>().ok();
-        let exhausted = seconds("x-ratelimit-remaining") == Some(0);
-        let mut retry_after = seconds("retry-after").map(|s| Duration::from_secs(s.into()));
-        if retry_after.is_none()
-            && exhausted
-            && let Some(reset) = seconds("x-ratelimit-reset")
-        {
-            let reset = SystemTime::UNIX_EPOCH + Duration::from_secs(reset.into());
-            retry_after = reset.duration_since(SystemTime::now()).ok();
-        }
-
-        let delay =
-            retry_after.unwrap_or_else(|| Duration::from_secs(60 * 2_u64.pow(self.rate_limits)));
+        let delay = Self::rate_limit_delay(headers, SystemTime::now())
+            .unwrap_or_else(|| Duration::from_secs(60 * 2_u64.pow(self.rate_limits)));
         self.rate_limits += 1;
         pacer.pause_until(Instant::now() + delay);
         eprintln!("HTTP {status}: pausing GitHub uploads for {delay:?}");
@@ -716,6 +718,23 @@ mod tests {
         pacer.pause_until(at(70));
         assert_eq!(pacer.reserve(at(61)), Err(at(100)));
         pacer.reserve(at(100)).unwrap();
+    }
+
+    #[test]
+    fn honor_both_rate_limit_deadlines() {
+        let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_000);
+        let mut headers = HeaderMap::new();
+        headers.insert("x-ratelimit-reset", "1300".parse().unwrap());
+        for (remaining, retry_after, expected) in
+            [("0", "10", 300), ("0", "600", 600), ("1", "10", 10)]
+        {
+            headers.insert("x-ratelimit-remaining", remaining.parse().unwrap());
+            headers.insert("retry-after", retry_after.parse().unwrap());
+            assert_eq!(
+                UploadRetries::rate_limit_delay(&headers, now),
+                Some(Duration::from_secs(expected))
+            );
+        }
     }
 
     #[test]

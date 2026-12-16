@@ -921,7 +921,7 @@ def collect_python_build_artifacts(
         "sqlite3",
     }
 
-    if zlib_entry == "zlib-ng":
+    if zlib_entry == "zlib-ng-windows":
         depends_projects |= {"zlib-ng"}
 
     known_projects = (
@@ -1186,7 +1186,9 @@ def build_cpython(
     python_version = entry["version"]
 
     zlib_entry = (
-        "zlib-ng" if meets_python_minimum_version(python_version, "3.14") else "zlib"
+        "zlib-ng-windows"
+        if meets_python_minimum_version(python_version, "3.14")
+        else "zlib"
     )
 
     bzip2_archive = download_entry("bzip2", BUILD)
@@ -1315,8 +1317,10 @@ def build_cpython(
         bzip2_path = td / f"bzip2-{DOWNLOADS['bzip2']['version']}"
         tcltk_commit = DOWNLOADS[tk_bin_entry]["git_commit"]
         tcltk_path = td / f"cpython-bin-deps-{tcltk_commit}"
-        zlib_prefix = "cpython-source-deps-" if zlib_entry == "zlib-ng" else ""
-        zlib_path = td / f"{zlib_prefix}{zlib_entry}-{DOWNLOADS[zlib_entry]['version']}"
+        zlib_source_name = zlib_entry
+        if zlib_entry == "zlib-ng-windows":
+            zlib_source_name = "cpython-source-deps-zlib-ng"
+        zlib_path = td / f"{zlib_source_name}-{DOWNLOADS[zlib_entry]['version']}"
         dependency_paths = {
             "bz2Dir": bzip2_path,
             "tcltkDir": tcltk_path / build_directory,
@@ -1327,7 +1331,7 @@ def build_cpython(
             "opensslOutDir": openssl_lib_path,
             "zlibDir": zlib_path,
         }
-        if zlib_entry == "zlib-ng":
+        if zlib_entry == "zlib-ng-windows":
             dependency_paths["zlibNgDir"] = zlib_path
         if zstd_archive is not None:
             dependency_paths["zstdDir"] = td / f"zstd-{DOWNLOADS['zstd']['version']}"

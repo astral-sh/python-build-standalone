@@ -120,14 +120,13 @@ See <https://jonnyzzz.com/blog/2018/06/05/link-error-2/> and
 
 ## Use of `libedit` on Linux and macOS
 
-Python 3.10+ Linux and macOS distributions link against `libedit` by default.
+In our Linux and macOS builds, Python's `readline` module uses `libedit`
+for line editing and history in the REPL. Linux builds bundle `libedit`, while
+macOS builds use the system library.
 
-Most Python builds on Linux will link against `readline` because `readline`
-is the dominant library on Linux.
-
-Some functionality may behave subtly differently as a result of our choice
-to link `libedit` by default. (We choose `libedit` by default to
-avoid GPL licensing requirements of `readline`.)
+If you're used to GNU readline, you may notice differences in keyboard
+shortcuts and configuration. See the
+[dependency notes](dependency-notes.md#readline-libedit-ncurses) for details.
 
 <a id="quirk-references-to-build-paths"></a>
 

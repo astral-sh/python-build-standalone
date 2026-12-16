@@ -17,22 +17,13 @@ the GPL dependency.
 
 ## readline / libedit / ncurses
 
-Python has the option of building its `readline` extension against
-either `libreadline` or `libedit`. `libreadline` is licensed under
-GNU GPL Version 3, and `libedit` has a more permissive license.
+Python's `readline` extension can use either GNU readline or `libedit`.
+We use `libedit` for its more permissive license. Linux releases before
+2023 used GNU readline, which is licensed under the GNU GPL version 3.
 
-`libedit` and `libreadline` link against a curses library, most likely
-`ncurses`. The `ncurses` library uses a terminal database. Terminal databases
-can be difficult to distribute because users often want software to respect
-their own databases. For that to work, `ncurses` needs to be compiled to
-respect the user's environment.
-
-On macOS, we use the system `libedit` and `libncurses`, which are
-typically provided in `/usr/lib`.
-
-On Linux, we build `libedit` and `ncurses` from source and statically
-link against their respective libraries. Project releases before 2023 linked
-against `readline` on Linux.
+- On Linux, we build `libedit` and `ncurses` from source and link them
+  statically into the `readline` module.
+- On macOS, we link against the system `libedit` and `libncurses` libraries.
 
 ## gettext / locale Module
 

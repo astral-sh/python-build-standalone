@@ -177,11 +177,12 @@ Python and its various dependencies are governed by varied software use
 licenses. This impacts the rights and requirements of downstream consumers.
 
 Most licenses are fairly permissive. Notable exceptions are GDBM and
-readline, which are both licensed under GPL Version 3.
+GNU readline, which are both licensed under GPL Version 3.
 
-We build CPython against libedit - as opposed to readline - to avoid this
-GPL dependency. This requires patches on CPython < 3.10. Distribution releases
-before 2023 may link against readline and are therefore subject to the GPL.
+On Linux and macOS, Python's uses `libedit` to avoid
+a GPL dependency. Linux releases before 2023 may link against GNU readline
+and are therefore subject to the GPL. Windows releases do not use `libedit` or
+GNU readline.
 
 We globally disable the `_gdbm` extension module to avoid linking against
 GDBM and introducing a GPL dependency. Distribution releases before 2023 may

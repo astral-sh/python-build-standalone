@@ -320,6 +320,63 @@ def generate_crate_build_matrix_entries(
     ]
 
 
+def generate_windows_jobs(
+    python_entries: list[dict[str, str]],
+    crate_entries: list[dict[str, str]],
+    variants: dict[str, Any],
+) -> tuple[dict[str, list[dict[str, str]]], dict[str, list[str]]]:
+    """Select the runnable matrix rows and record the static edges for those configurations."""
+    jobs = {row["crate_artifact_name"]: [row] for row in crate_entries}
+    # Crate rows originate in a set. Use stable ordering for the generated YAML.
+    graph: dict[str, list[str]] = {crate: [] for crate in sorted(jobs)}
+    # Job IDs use a representative minor so updating a reviewed script's hash
+    # doesn't rename every CI check. The build still hashes the actual script.
+    prepare_versions = {
+        minor: minors[0]
+        for minors in variants["libffi_prepare_scripts"].values()
+        for minor in minors
+    }
+    openssl_by_python = variants["openssl_by_python"]
+    producers: dict[str, dict[str, str]] = {}
+    toolchains = {}
+    for row in python_entries:
+        target = row["target_triple"].removesuffix("-pc-windows-msvc")
+        group = f"{target}-{row['platform_toolset']}"
+        toolchain = (
+            row["target_triple"],
+            row["runner"],
+            row["vs_version"],
+            row["vc_tools_version"],
+        )
+        if toolchains.setdefault(group, toolchain) != toolchain:
+            raise ValueError(f"Windows job group {group} contains multiple toolchains")
+
+        python = row["python"]
+        openssl_variant = openssl_by_python.get(python, openssl_by_python["default"])
+        if openssl_variant not in variants["openssl"]:
+            raise ValueError(f"Unknown Windows OpenSSL variant: {openssl_variant}")
+        libffi_variant = prepare_versions.get(python, python).replace(".", "_")
+        consumer = f"build-{group}-{openssl_variant}-{libffi_variant}"
+        needs = [row["crate_artifact_name"]]
+        for dependency, variant in (
+            ("openssl", openssl_variant),
+            ("libffi", libffi_variant),
+        ):
+            name = f"{dependency}-{group}-{variant}"
+            needs.append(name)
+            # Declare the edge even when a singleton or dry run skips the producer.
+            graph[name] = []
+            if row.get("dry-run"):
+                continue
+            if name in producers:
+                jobs[name] = [producers[name]]
+            else:
+                producers[name] = {**row, "dependency": dependency}
+        graph[consumer] = needs
+        jobs.setdefault(consumer, []).append(row)
+    return jobs, graph
+
+
 def generate_python_build_matrix_entries(
     config: dict[str, Any],
     runners: dict[str, Any],
@@ -543,7 +600,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--matrix-type",
-        choices=["python-build", "docker-build", "crate-build", "all"],
+        choices=["python-build", "docker-build", "crate-build", "windows-jobs", "all"],
         default="all",
         help="Which matrix types to generate (default: all)",
     )
@@ -552,6 +609,10 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    if args.matrix_type == "windows-jobs":
+        if args.platform not in (None, "windows"):
+            sys.exit("--matrix-type windows-jobs requires --platform windows")
+        args.platform = "windows"
     labels = parse_labels(args.labels)
 
     with open(CI_TARGETS_YAML) as f:
@@ -586,6 +647,8 @@ def main() -> None:
             result["docker-build"] = {"include": []}
         if args.matrix_type in ["crate-build", "all"]:
             result["crate-build"] = {"include": []}
+        if args.matrix_type == "windows-jobs":
+            result = {"windows-jobs": {}, "windows-graph": {}}
         print(json.dumps(result))
         return
 
@@ -658,8 +721,8 @@ def main() -> None:
             )
             result["docker-build"] = {"include": docker_entries}
 
-    # Generate crate-build matrix if requested
-    if args.matrix_type in ["crate-build", "all"]:
+    # Windows jobs depend on the matching host's pythonbuild executable.
+    if args.matrix_type in ["crate-build", "windows-jobs", "all"]:
         crate_entries = generate_crate_build_matrix_entries(
             python_entries,
             runners,
@@ -667,7 +730,13 @@ def main() -> None:
             args.force_crate_build,
             args.platform,
         )
-        result["crate-build"] = {"include": crate_entries}
+        if args.matrix_type == "windows-jobs":
+            with open("cpython-windows/dependency-variants.json") as f:
+                variants = json.load(f)
+            jobs, graph = generate_windows_jobs(python_entries, crate_entries, variants)
+            result = {"windows-jobs": jobs, "windows-graph": graph}
+        else:
+            result["crate-build"] = {"include": crate_entries}
 
     print(json.dumps(result))
 

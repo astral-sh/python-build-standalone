@@ -6,9 +6,11 @@ import argparse
 import hashlib
 import importlib.util
 import io
+import json
 import os
 import pathlib
 import shutil
+import subprocess
 import sys
 import tarfile
 import tempfile
@@ -363,3 +365,124 @@ class DependencyTests(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "failed"):
                 build.ensure_dependency("libffi", archive, self.args)
         self.assertFalse(archive.exists())
+
+
+class MatrixTests(unittest.TestCase):
+    def matrix(self, labels="", *extra, mode="windows-jobs"):
+        argv = [
+            "uv",
+            "run",
+            "ci-matrix.py",
+            "--platform",
+            "windows",
+            "--matrix-type",
+            mode,
+            "--event",
+            "pull_request",
+            "--labels",
+            labels,
+            *extra,
+        ]
+        return json.loads(subprocess.check_output(argv, cwd=ROOT))
+
+    def test_no_speculative_producers(self):
+        default = self.matrix()
+        jobs = default["windows-jobs"]
+        self.assertEqual(
+            set(jobs), {"crate-windows-x86_64", "build-x86_64-v143-standard-3_12"}
+        )
+        self.assertEqual(
+            jobs["build-x86_64-v143-standard-3_12"],
+            self.matrix(mode="all")["python-build"]["include"],
+        )
+        for labels in ("platform:linux", "python:3.10", "ci:skip"):
+            self.assertEqual(self.matrix(labels)["windows-jobs"], {})
+        dry_run = self.matrix("ci:dry-run,python:all")["windows-jobs"]
+        self.assertTrue(dry_run)
+        self.assertTrue(all(name.startswith(("crate-", "build-")) for name in dry_run))
+        for name, rows in dry_run.items():
+            if name.startswith("build-"):
+                self.assertTrue(all(row["dry-run"] for row in rows))
+        crate_only = self.matrix("platform:linux", "--force-crate-build")
+        self.assertEqual(
+            set(crate_only["windows-jobs"]),
+            {
+                row["crate_artifact_name"]
+                for row in self.matrix(
+                    "platform:linux", "--force-crate-build", mode="all"
+                )["crate-build"]["include"]
+            },
+        )
+
+    def test_only_shared_configurations_get_producers(self):
+        result = self.matrix("python:3.11,python:3.12,build:all")
+        producers = [
+            row
+            for name, rows in result["windows-jobs"].items()
+            if name.startswith(("openssl-", "libffi-"))
+            for row in rows
+        ]
+        self.assertCountEqual(
+            [(row["dependency"], row["python"]) for row in producers],
+            [
+                (dep, minor)
+                for dep in ("openssl", "libffi")
+                for minor in ("3.11", "3.12")
+            ],
+        )
+        result = self.matrix("python:3.11,python:3.12,python:3.13")
+        jobs = result["windows-jobs"]
+        self.assertCountEqual(
+            [name for name in jobs if name.startswith(("openssl-", "libffi-"))],
+            ["openssl-x86_64-v143-standard", "libffi-x86_64-v143-3_12"],
+        )
+
+    def test_reduced_matrix(self):
+        jobs = self.matrix("platform:windows,arch:all,build:all")["windows-jobs"]
+        self.assertEqual(len(jobs), 2 + 6 + 3)
+        for arch in ("i686", "x86_64", "aarch64"):
+            rows = jobs[f"build-{arch}-v143-standard-3_12"]
+            self.assertEqual({row["python"] for row in rows}, {"3.14"})
+            self.assertCountEqual(
+                [row["build_options"] for row in rows],
+                ["debug", "pgo", "freethreaded+debug", "freethreaded+pgo"],
+            )
+            for name in (f"libffi-{arch}-v143-3_12", f"openssl-{arch}-v143-standard"):
+                self.assertEqual(len(jobs[name]), 1)
+
+    def test_full_matrix(self):
+        labels = "platform:windows,arch:all,python:all,build:all"
+        result = self.matrix(labels)
+        jobs = result["windows-jobs"]
+        graph = result["windows-graph"]
+        self.assertEqual(set(jobs), set(graph))
+        for dep in ("openssl", "libffi"):
+            self.assertEqual(sum(name.startswith(dep + "-") for name in jobs), 7)
+
+        builds = []
+        for name, rows in jobs.items():
+            if not name.startswith("build-"):
+                self.assertEqual(len(rows), 1)
+                self.assertEqual(graph[name], [])
+                continue
+            builds.extend(rows)
+            crate, ssl, ffi = graph[name]
+            for row in rows:
+                self.assertEqual(crate, row["crate_artifact_name"])
+                uplink = row["python"] == "3.11"
+                self.assertTrue(ssl.endswith("-uplink" if uplink else "-standard"))
+                self.assertTrue(ffi.endswith("-3_11" if uplink else "-3_12"))
+                for key, dep in ((ssl, "openssl"), (ffi, "libffi")):
+                    producer = jobs[key][0]
+                    self.assertEqual(producer["dependency"], dep)
+                    for field in (
+                        "target_triple",
+                        "runner",
+                        "vs_version",
+                        "platform_toolset",
+                        "vc_tools_version",
+                    ):
+                        self.assertEqual(producer[field], row[field])
+        self.assertCountEqual(
+            builds, self.matrix(labels, mode="all")["python-build"]["include"]
+        )

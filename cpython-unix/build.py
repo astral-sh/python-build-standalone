@@ -882,6 +882,20 @@ def build_cpython(
 
         add_target_env(env, host_platform, target_triple, build_env, build_options)
 
+        if (
+            "musl" in target_triple
+            and "pgo" in build_options
+            and "static" not in build_options
+        ):
+            # The PGO training run executes the dynamically linked interpreter
+            # in the build container, which has no musl loader at its
+            # standard path.
+            arch = "aarch64" if target_triple.startswith("aarch64") else "x86_64"
+            build_env.run(
+                ["ln", "-sf", "/tools/host/lib/libc.so", f"/lib/ld-musl-{arch}.so.1"],
+                user="root",
+            )
+
         build_env.run("build-cpython.sh", environment=env)
 
         extension_module_loading = ["builtin"]

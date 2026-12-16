@@ -73,8 +73,8 @@ if [[ "${TARGET_TRIPLE}" == armv7-* ]]; then
 fi
 
 if [[ "${PYBUILD_PLATFORM}" = macos* ]]; then
-    # Pad the Mach-O header to allow @rpath/@loader_path modifications
-    EXTRA_TARGET_LDFLAGS="${EXTRA_TARGET_LDFLAGS} -Wl,-headerpad,40"
+    # Leave room for absolute install names after rewriting the dylib paths.
+    EXTRA_TARGET_LDFLAGS="${EXTRA_TARGET_LDFLAGS} -Wl,-headerpad_max_install_names"
 fi
 
 # Keep engines in libcrypto. The x86_64 GNU sysroot's kernel headers are

@@ -146,8 +146,11 @@ class TestPythonInterpreter(unittest.TestCase):
         bz2.compress(b"test")
         self.assertEqual(zlib.decompress(zlib.compress(b"test")), b"test")
         # Older Windows PCbuild projects still compile the upstream zlib sources.
-        if os.name != "nt" or sys.version_info >= (3, 14):
+        if sys.platform == "linux" or (os.name == "nt" and sys.version_info >= (3, 14)):
             self.assertIn("zlib-ng", zlib.ZLIB_RUNTIME_VERSION)
+        # macOS uses the system zlib
+        elif sys.platform == "darwin":
+            self.assertNotIn("zlib-ng", zlib.ZLIB_RUNTIME_VERSION)
 
     def test_ctypes(self):
         import ctypes

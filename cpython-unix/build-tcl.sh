@@ -11,7 +11,9 @@ ROOT=$(pwd)
 # TODO(geofft): This is copied from build-cpython.sh. Really this should
 # be done at the end of the build of each dependency, rather than before
 # the build of each consumer.
-find "${TOOLS_PATH}/deps" -name '*.so*' -exec rm {} \;
+if [[ -d "${TOOLS_PATH}/deps" ]]; then
+    find "${TOOLS_PATH}/deps" -name '*.so*' -exec rm {} \;
+fi
 
 export PATH=${TOOLS_PATH}/${TOOLCHAIN}/bin:${TOOLS_PATH}/host/bin:$PATH
 export PKG_CONFIG_PATH=${TOOLS_PATH}/deps/share/pkgconfig:${TOOLS_PATH}/deps/lib/pkgconfig
@@ -21,7 +23,8 @@ pushd "tcl${TCL_VERSION}"
 
 # Zipfs uses Tcl's private zlib internals. Include the matching public header
 # explicitly to avoid picking up the bundled dependency's zlib.h.
-patch -p1 <<'EOF'
+if [[ "${PYBUILD_PLATFORM}" = linux_* ]]; then
+    patch -p1 <<'EOF'
 diff --git a/generic/tclZipfs.c b/generic/tclZipfs.c
 --- a/generic/tclZipfs.c
 +++ b/generic/tclZipfs.c
@@ -33,6 +36,7 @@ diff --git a/generic/tclZipfs.c b/generic/tclZipfs.c
  #include "zutil.h"
  #include "crc32.h"
 EOF
+fi
 
 EXTRA_CONFIGURE=
 
@@ -98,11 +102,23 @@ export CPPFLAGS="${CFLAGS}"
 # Initialize it so that package configure does not require an installed Tcl 9.
 export ZIPFS_BUILD=0
 
-# macOS stages dependencies in a temporary directory, while their .pc files
-# record /tools/deps. Relocate those prefixes and include private link
-# requirements for static libraries.
+# macOS uses SDK zlib, which provides -lz but no zlib.pc. Remove Tcl's
+# pkg-config requirement while retaining its Libs.private: -lz linkage.
 if [[ "${PYBUILD_PLATFORM}" = macos* ]]; then
-    export PKG_CONFIG="pkg-config --static --define-prefix"
+    patch -p1 <<'EOF'
+diff --git a/tcl.pc.in b/tcl.pc.in
+--- a/tcl.pc.in
++++ b/tcl.pc.in
+@@ -9,7 +9,7 @@ Name: Tool Command Language
+ Description: Tcl is a powerful, easy-to-learn dynamic programming language, suitable for a wide range of uses.
+ URL: https://www.tcl-lang.org/
+ Version: @TCL_VERSION@@TCL_PATCH_LEVEL@
+-Requires.private: @TCL_PC_REQUIRES_PRIVATE@ zlib >= 1.2.3
++Requires.private: @TCL_PC_REQUIRES_PRIVATE@
+ Libs: -L${libdir} @TCL_LIB_FLAG@ @TCL_STUB_LIB_FLAG@
+ Libs.private: @TCL_LIBS@
+ Cflags: -I${includedir} @TCL_PC_CFLAGS@
+EOF
 fi
 
 ./configure \

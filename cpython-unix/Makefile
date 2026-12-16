@@ -245,7 +245,7 @@ $(OUTDIR)/sqlite-$(SQLITE_VERSION)-$(PACKAGE_SUFFIX).tar: $(PYTHON_DEP_DEPENDS) 
 TCL_DEPENDS = \
     $(PYTHON_DEP_DEPENDS) \
     $(HERE)/build-tcl.sh \
-    $(OUTDIR)/zlib-ng-$(ZLIB_NG_VERSION)-$(PACKAGE_SUFFIX).tar \
+    $(if $(NEED_ZLIB_NG),$(OUTDIR)/zlib-ng-$(ZLIB_NG_VERSION)-$(PACKAGE_SUFFIX).tar) \
     $(NULL)
 
 $(OUTDIR)/tcl-$(TCL_VERSION)-$(PACKAGE_SUFFIX).tar: $(TCL_DEPENDS)

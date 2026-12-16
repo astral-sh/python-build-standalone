@@ -691,7 +691,12 @@ assert errors == ["main thread is not in main loop"], errors
 
         if sys.platform == "darwin":
             self.assertIn(
-                "-Wl,-headerpad,40", sysconfig.get_config_var("BLDSHARED").split()
+                "-Wl,-headerpad,40",
+                sysconfig.get_config_var("PY_LDFLAGS_NODIST").split(),
+            )
+            self.assertIn(
+                "-Werror=unguarded-availability-new",
+                sysconfig.get_config_var("PY_CFLAGS_NODIST").split(),
             )
 
     def test_linux_uapi_not_in_sysconfig(self):

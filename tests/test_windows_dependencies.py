@@ -21,6 +21,7 @@ import astral_yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 WORKFLOW = ROOT / ".github/workflows/windows.yml"
+ACTIONS = ROOT / ".github/actions"
 spec = importlib.util.spec_from_file_location(
     "windows_build", ROOT / "cpython-windows" / "build.py"
 )
@@ -225,12 +226,23 @@ class DependencyTests(unittest.TestCase):
 
         for dependency in ("openssl", "libffi"):
             original = self.archive(dependency)
-            with mock.patch.object(
-                build,
-                "hash_path",
-                side_effect=lambda p: "0" * 64 if p == WORKFLOW else hash_path(p),
+            for path in (
+                WORKFLOW,
+                ACTIONS / f"windows-{dependency}/action.yml",
+                ACTIONS / "windows-cpython/action.yml",
+                ROOT / "scripts/build-windows.ps1",
             ):
-                self.assertNotEqual(original, self.archive(dependency))
+                with (
+                    self.subTest(dependency=dependency, path=path),
+                    mock.patch.object(
+                        build,
+                        "hash_path",
+                        side_effect=lambda p, changed=path: (
+                            "0" * 64 if p == changed else hash_path(p)
+                        ),
+                    ),
+                ):
+                    self.assertNotEqual(original, self.archive(dependency))
 
     def test_produce_restore_and_fallback(self):
         # Use the real CLI, fingerprints, archive format and extraction.
@@ -487,61 +499,52 @@ class MatrixTests(unittest.TestCase):
         )
 
     def test_dependency_artifacts(self):
-        jobs = astral_yaml.loads(WORKFLOW.read_text())["jobs"]
-        producer = jobs["openssl-x86_64-v145-standard"]["steps"]
-        consumer = jobs["build-x86_64-v145-standard-3_12"]["steps"]
-        self.assertFalse(
-            any(
-                step.get("uses", "").startswith("actions/cache@")
-                for step in producer + consumer
-            )
-        )
-        (upload,) = [
-            step
-            for step in producer
-            if step.get("uses", "").startswith("actions/upload-artifact@")
-        ]
+        consumer = astral_yaml.loads(
+            (ACTIONS / "windows-cpython/action.yml").read_text()
+        )["runs"]["steps"]
         downloads = {step.get("id"): step for step in consumer}
         for dep in ("openssl", "libffi"):
+            producer = astral_yaml.loads(
+                (ACTIONS / f"windows-{dep}/action.yml").read_text()
+            )["runs"]["steps"]
+            self.assertFalse(
+                any(
+                    step.get("uses", "").startswith("actions/cache@")
+                    for step in producer + consumer
+                )
+            )
+            commands = [step["run"] for step in producer if "run" in step]
+            self.assertEqual(
+                any("install-cygwin.ps1" in cmd for cmd in commands), dep == "libffi"
+            )
+            self.assertEqual(sum(f"--dependency {dep}" in cmd for cmd in commands), 2)
+            (upload,) = [
+                step
+                for step in producer
+                if step.get("uses", "").startswith("actions/upload-artifact@")
+            ]
+            self.assertEqual(
+                upload["with"]["path"], "build/${{ steps.keys.outputs." + dep + " }}"
+            )
             step = downloads[dep]
             self.assertTrue(step["uses"].startswith("actions/download-artifact@"))
             self.assertTrue(step["continue-on-error"])
             self.assertNotIn("run-id", step["with"])
             self.assertNotIn("github-token", step["with"])
-            expected = (
-                upload["with"]["name"]
-                .replace("${{ matrix.dependency }}", dep)
-                .replace("[format('{0}_digest', matrix.dependency)]", f".{dep}_digest")
-            )
+            expected = upload["with"]["name"]
             self.assertIn("${{ github.run_attempt }}", expected)
             self.assertIn(f"steps.keys.outputs.{dep}_digest", expected)
             self.assertEqual(step["with"]["pattern"], expected)
 
     def test_windows_workflow(self):
-        subprocess.run(
-            [sys.executable, "scripts/generate-windows-workflow.py", "--check"],
-            cwd=ROOT,
-            check=True,
-        )
-        source = WORKFLOW.read_text()
-        header, generated = source.split("  # BEGIN GENERATED JOBS\n")
-        self.assertNotIn("uses:", generated)
-        templates = {
-            "crate": "crate-windows-x86_64",
-            "dependency": "openssl-x86_64-v145-standard",
-            "build": "build-x86_64-v145-standard-3_12",
-        }
-        self.assertEqual(
-            set(astral_yaml.loads(header)["jobs"]),
-            {"generate-matrix", *templates.values()},
-        )
-        dag = astral_yaml.loads(source)
+        dag = astral_yaml.loads(WORKFLOW.read_text())
         self.assertEqual(dag["permissions"], {})
         workflow = dag["jobs"]
-        self.assertEqual(
-            workflow["generate-matrix"]["outputs"]["plan"],
-            "${{ steps.set-matrix.outputs.plan }}",
-        )
+        planner = workflow["generate-matrix"]
+        (plan,) = planner["steps"]
+        self.assertEqual(plan["uses"], "$/.github/actions/windows-plan")
+        self.assertEqual(planner["outputs"]["plan"], "${{ steps.plan.outputs.plan }}")
+        self.assertEqual(plan["id"], "plan")
         graph = self.matrix("ci:all-targets")["windows-graph"]
         self.assertEqual(set(workflow), {"generate-matrix", *graph})
         for name, needs in graph.items():
@@ -553,23 +556,73 @@ class MatrixTests(unittest.TestCase):
             self.assertIn(f"{selector}[0] != null", job["if"])
             self.assertEqual(job["runs-on"], "${{ matrix.runner }}")
             if needs:
-                worker = "build"
+                task = "cpython"
                 self.assertEqual(job["needs"], ["generate-matrix", *needs])
                 self.assertEqual(
                     job["permissions"], {"id-token": "write", "attestations": "write"}
                 )
+                self.assertIn("needs.generate-matrix.result == 'success'", job["if"])
                 self.assertIn(f"needs.{needs[0]}.result == 'success'", job["if"])
                 self.assertIn("!cancelled()", job["if"])
             else:
-                worker = "crate" if name.startswith("crate-") else "dependency"
+                task = name.split("-", 1)[0]
                 self.assertEqual(job["needs"], "generate-matrix")
                 self.assertNotIn("permissions", job)
-            template = workflow[templates[worker]]
-            self.assertEqual(job["steps"], template["steps"])
-            self.assertEqual(job.get("env"), template.get("env"))
-            self.assertEqual(job["name"], template["name"])
+            (execute,) = job["steps"]
+            self.assertEqual(execute["uses"], f"$/.github/actions/windows-{task}")
+            self.assertEqual(execute["env"]["WINDOWS_MATRIX"], "${{ toJSON(matrix) }}")
             self.assertEqual(
-                job.get("continue-on-error", False), worker == "dependency"
+                job.get("continue-on-error", False), task in ("openssl", "libffi")
             )
-            if worker != "crate":
+            if task != "crate":
                 self.assertFalse(job["strategy"]["fail-fast"])
+
+    def test_windows_actions(self):
+        for task in ("plan", "crate", "openssl", "libffi", "cpython"):
+            action = astral_yaml.loads(
+                (ACTIONS / f"windows-{task}/action.yml").read_text()
+            )
+            self.assertEqual(action["runs"]["using"], "composite")
+            steps = action["runs"]["steps"]
+            for step in steps:
+                if "run" in step:
+                    self.assertIn("shell", step)
+            if task == "plan":
+                self.assertEqual(
+                    action["outputs"]["plan"]["value"],
+                    "${{ steps.set-matrix.outputs.plan }}",
+                )
+                commands = [step["run"] for step in steps if "run" in step]
+                self.assertEqual(
+                    commands[0], "uv run scripts/generate-windows-workflow.py --check"
+                )
+
+    def test_generate_windows_workflow(self):
+        # Generate from scratch outside the checkout, then simulate a stale
+        # header to ensure --check covers the whole file and never rewrites it.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp)
+            for name in (
+                "scripts/generate-windows-workflow.py",
+                "ci-matrix.py",
+                "ci-defaults.yaml",
+                "ci-runners.yaml",
+                "ci-targets.yaml",
+                "cpython-windows/dependency-variants.json",
+            ):
+                (root / name).parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, root / name)
+            target = root / ".github/workflows/windows.yml"
+            target.parent.mkdir(parents=True)
+            command = ["uv", "run", "scripts/generate-windows-workflow.py"]
+            subprocess.run(command, cwd=root, check=True)
+            self.assertEqual(target.read_text(), WORKFLOW.read_text())
+            subprocess.run([*command, "--check"], cwd=root, check=True)
+            stale = "# stale\n" + target.read_text()
+            target.write_text(stale)
+            result = subprocess.run(
+                [*command, "--check"], cwd=root, capture_output=True, text=True
+            )
+            self.assertEqual(result.returncode, 1)
+            self.assertIn("-# stale", result.stderr)
+            self.assertEqual(target.read_text(), stale)

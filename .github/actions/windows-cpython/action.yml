@@ -1,0 +1,105 @@
+name: Build Windows CPython
+description: Restore dependencies, build CPython, and validate the distribution.
+runs:
+  using: composite
+  steps:
+    - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      with:
+        fetch-depth: 0
+        persist-credentials: false
+
+    - name: Set up uv
+      uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+      with:
+        version: latest-known
+        require-checksums: true
+        enable-cache: false
+
+    - name: Download pythonbuild Executable
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        name: ${{ fromJSON(env.WINDOWS_MATRIX).crate_artifact_name }}
+
+    # Prepare the Python environment before starting the build.
+    - name: Bootstrap Python environment
+      shell: pwsh
+      run: |
+        uv run --no-dev build.py --help
+
+    - name: Resolve dependency archive names
+      id: keys
+      if: ${{ ! fromJSON(env.WINDOWS_MATRIX).dry-run }}
+      shell: pwsh
+      run: ./scripts/build-windows.ps1 --write-dependency-keys "$env:GITHUB_OUTPUT"
+
+    # An exact pattern allows zero matches (e.g. no producer for a singleton).
+    # A single-file upload strips the directory, so restore it under the full digest.
+    - name: Download OpenSSL
+      if: steps.keys.outputs.openssl_digest
+      id: openssl
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: windows-dependency-openssl-${{ github.run_attempt }}-${{ steps.keys.outputs.openssl_digest }}
+        path: build/${{ steps.keys.outputs.openssl_digest }}
+        merge-multiple: true
+
+    - name: Download libffi
+      if: steps.keys.outputs.libffi_digest
+      id: libffi
+      continue-on-error: true
+      uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+      with:
+        pattern: windows-dependency-libffi-${{ github.run_attempt }}-${{ steps.keys.outputs.libffi_digest }}
+        path: build/${{ steps.keys.outputs.libffi_digest }}
+        merge-multiple: true
+
+    - name: Prepare local dependency builds
+      if: ${{ ! fromJSON(env.WINDOWS_MATRIX).dry-run }}
+      env:
+        OPENSSL_ARCHIVE: ${{ steps.keys.outputs.openssl }}
+        LIBFFI_ARCHIVE: ${{ steps.keys.outputs.libffi }}
+        OPENSSL_DOWNLOAD: ${{ steps.openssl.outcome }}
+        LIBFFI_DOWNLOAD: ${{ steps.libffi.outcome }}
+      shell: pwsh
+      run: |
+        # A failed download or digest check can leave a partial archive on disk.
+        if ($env:OPENSSL_DOWNLOAD -ne 'success' -and (Test-Path -LiteralPath "build/$env:OPENSSL_ARCHIVE" -PathType Leaf)) {
+          Remove-Item -LiteralPath "build/$env:OPENSSL_ARCHIVE"
+        }
+        $archive = "build/$env:LIBFFI_ARCHIVE"
+        if ($env:LIBFFI_DOWNLOAD -ne 'success' -and (Test-Path -LiteralPath $archive -PathType Leaf)) {
+          Remove-Item -LiteralPath $archive
+        }
+        if (!(Test-Path -LiteralPath $archive -PathType Leaf)) {
+          ./scripts/install-cygwin.ps1 -Packages autoconf,automake,libtool,make
+        }
+
+    - name: Build
+      if: ${{ ! fromJSON(env.WINDOWS_MATRIX).dry-run }}
+      shell: pwsh
+      run: ./scripts/build-windows.ps1
+
+    - name: Generate attestations
+      uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+      if: ${{ github.ref == 'refs/heads/main' }}
+      with:
+        subject-path: dist/*
+
+    - name: Upload Distributions
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: cpython-${{ fromJSON(env.WINDOWS_MATRIX).python }}-${{ fromJSON(env.WINDOWS_MATRIX).target_triple }}-${{ fromJSON(env.WINDOWS_MATRIX).build_options }}
+        path: dist/*
+        compression-level: '0'
+
+    - name: Validate Distribution
+      if: ${{ ! fromJSON(env.WINDOWS_MATRIX).dry-run }}
+      shell: pwsh
+      run: |
+        $Dists = Resolve-Path -Path "dist/*.tar.zst" -Relative
+        .\pythonbuild.exe validate-distribution $Dists
+        if ($LASTEXITCODE -ne 0) {
+          exit $LASTEXITCODE
+        }
+        uv run --no-dev test-distribution.py $Dists

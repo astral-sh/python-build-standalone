@@ -11,7 +11,9 @@ updates:
         patterns:
           - "*"
   - package-ecosystem: "github-actions"
-    directory: ".github/workflows"
+    directories:
+      - "/.github/workflows"
+      - "/.github/actions/windows-*"
     schedule:
       interval: "monthly"
     cooldown:

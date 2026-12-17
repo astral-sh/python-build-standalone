@@ -1824,6 +1824,13 @@ def dependency_archive(
         inputs["run_id"] = env["GITHUB_RUN_ID"]
         inputs["run_attempt"] = env["GITHUB_RUN_ATTEMPT"]
         scripts.append(ROOT / ".github" / "workflows" / "windows.yml")
+        scripts.append(ROOT / "scripts" / "build-windows.ps1")
+        inputs["actions"] = {
+            task: hash_path(
+                ROOT / ".github" / "actions" / f"windows-{task}" / "action.yml"
+            )
+            for task in (dependency, "cpython")
+        }
     prefix = dependency
     if dependency == "openssl":
         recipe = openssl_recipe(args.python)

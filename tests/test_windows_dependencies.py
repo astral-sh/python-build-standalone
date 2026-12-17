@@ -317,7 +317,7 @@ class MatrixTests(unittest.TestCase):
                 self.assertEqual(ffi, f"libffi-{arch}-{row['platform_toolset']}")
                 for key, dep in ((ssl, "openssl"), (ffi, "libffi")):
                     producer = jobs[key][0]
-                    self.assertEqual(producer["dependency"], dep)
+                    self.assertEqual(graph[key]["kind"], dep)
                     field = f"{dep}_artifact_name"
                     self.assertEqual(producer[field], f"windows-dependency-{key}")
                     self.assertEqual(row[field], producer[field])
@@ -387,6 +387,17 @@ class MatrixTests(unittest.TestCase):
         dag = astral_yaml.loads(WORKFLOW.read_text())
         self.assertEqual(dag["permissions"], {})
         workflow = dag["jobs"]
+        self.assertEqual(
+            workflow["openssl-x86_64-v143-standard"]["name"],
+            "openssl / x86_64 / v143 / standard",
+        )
+        self.assertEqual(
+            workflow["openssl-i686-v143-uplink"]["name"],
+            "openssl / i686 / v143 / uplink",
+        )
+        self.assertEqual(
+            workflow["libffi-aarch64-v143"]["name"], "libffi / aarch64 / v143"
+        )
         planner = workflow["generate-matrix"]
         (plan,) = planner["steps"]
         self.assertEqual(plan["uses"], "$/.github/actions/windows-plan")

@@ -371,7 +371,7 @@ def generate_windows_graph(
             if name not in nodes:
                 nodes[name] = BuildNode(
                     dependency,
-                    {**row, "dependency": dependency, field: artifacts[field]},
+                    {**row, field: artifacts[field]},
                 )
 
         name = f"cpython-{group}-{python}-{row['build_options']}"

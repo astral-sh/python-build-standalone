@@ -57,7 +57,7 @@ jobs:
   openssl-i686-v143-uplink:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-i686-v143-uplink[0] != null
-    name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
+    name: openssl / i686 / v143 / uplink
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -72,7 +72,7 @@ jobs:
   libffi-i686-v143:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).libffi-i686-v143[0] != null
-    name: libffi / ${{ matrix.target_triple }} / ${{ matrix.platform_toolset }}
+    name: libffi / i686 / v143
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -105,7 +105,7 @@ jobs:
   openssl-i686-v143-standard:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-i686-v143-standard[0] != null
-    name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
+    name: openssl / i686 / v143 / standard
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -138,7 +138,7 @@ jobs:
   openssl-x86_64-v143-uplink:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-x86_64-v143-uplink[0] != null
-    name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
+    name: openssl / x86_64 / v143 / uplink
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -153,7 +153,7 @@ jobs:
   libffi-x86_64-v143:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).libffi-x86_64-v143[0] != null
-    name: libffi / ${{ matrix.target_triple }} / ${{ matrix.platform_toolset }}
+    name: libffi / x86_64 / v143
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -186,7 +186,7 @@ jobs:
   openssl-x86_64-v143-standard:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-x86_64-v143-standard[0] != null
-    name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
+    name: openssl / x86_64 / v143 / standard
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -219,7 +219,7 @@ jobs:
   openssl-x86_64-v145-standard:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-x86_64-v145-standard[0] != null
-    name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
+    name: openssl / x86_64 / v145 / standard
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -234,7 +234,7 @@ jobs:
   libffi-x86_64-v145:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).libffi-x86_64-v145[0] != null
-    name: libffi / ${{ matrix.target_triple }} / ${{ matrix.platform_toolset }}
+    name: libffi / x86_64 / v145
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -267,7 +267,7 @@ jobs:
   openssl-aarch64-v143-uplink:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-aarch64-v143-uplink[0] != null
-    name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
+    name: openssl / aarch64 / v143 / uplink
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -282,7 +282,7 @@ jobs:
   libffi-aarch64-v143:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).libffi-aarch64-v143[0] != null
-    name: libffi / ${{ matrix.target_triple }} / ${{ matrix.platform_toolset }}
+    name: libffi / aarch64 / v143
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -315,7 +315,7 @@ jobs:
   openssl-aarch64-v143-standard:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-aarch64-v143-standard[0] != null
-    name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
+    name: openssl / aarch64 / v143 / standard
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false

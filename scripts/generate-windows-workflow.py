@@ -69,10 +69,10 @@ def render_job(name: str, *, kind: str, dependencies: list[str]) -> str:
         )
     elif kind == "crate":
         title = "crate / ${{ matrix.arch }}"
-    elif kind == "libffi":
-        title = "libffi / ${{ matrix.target_triple }} / ${{ matrix.platform_toolset }}"
-    elif kind == "openssl":
-        title = "${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}"
+    elif kind in ("openssl", "libffi"):
+        # The producer ID identifies the shared build, independent of which
+        # CPython version happens to be selected first.
+        title = name.replace("-", " / ")
     else:
         raise ValueError(f"Unknown Windows job: {name}")
 

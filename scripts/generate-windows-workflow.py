@@ -49,22 +49,25 @@ jobs:
 """
 
 
-def render_job(name: str, needs: list[str]) -> str:
+def render_job(
+    name: str, *, kind: str, required: list[str], optional: list[str]
+) -> str:
     if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_-]*", name):
         raise ValueError(f"Invalid Actions job ID: {name}")
     rows = f"fromJSON(needs.generate-matrix.outputs.plan).{name}"
     lines = [f"  {name}:"]
-    if needs:
+    if kind == "cpython":
         # A missing producer can be rebuilt locally, but the plan and Rust
         # executable must both have succeeded, even with !cancelled().
-        task = "cpython"
+        needs = required + optional
+        checks = [f"          needs.{dep}.result == 'success' &&" for dep in required]
         title = "${{ matrix.target_triple }} / ${{ matrix.python }} / ${{ matrix.build_options }}"
         lines.extend(
             [
                 f"    needs: [generate-matrix, {', '.join(needs)}]",
                 "    if: >-",
                 "      ${{ !cancelled() && needs.generate-matrix.result == 'success' &&",
-                f"          needs.{needs[0]}.result == 'success' &&",
+                *checks,
                 f"          {rows}[0] != null }}}}",
                 "    timeout-minutes: 90",
                 "    permissions:",
@@ -73,11 +76,10 @@ def render_job(name: str, needs: list[str]) -> str:
             ]
         )
     else:
-        task = name.split("-", 1)[0]
         lines.extend(["    needs: generate-matrix", f"    if: {rows}[0] != null"])
-        if task == "crate":
+        if kind == "crate":
             title = "crate / ${{ matrix.arch }}"
-        elif task in ("openssl", "libffi"):
+        elif kind in ("openssl", "libffi"):
             title = "${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}"
             lines.append("    continue-on-error: true")
         else:
@@ -86,14 +88,14 @@ def render_job(name: str, needs: list[str]) -> str:
     lines.extend(
         [f"    name: {title}", "    runs-on: ${{ matrix.runner }}", "    strategy:"]
     )
-    if task != "crate":
+    if kind != "crate":
         lines.append("      fail-fast: false")
     lines.extend(
         [
             "      matrix:",
             f"        include: ${{{{ {rows} }}}}",
             "    steps:",
-            f"      - uses: $/.github/actions/windows-{task}",
+            f"      - uses: $/.github/actions/windows-{kind}",
             "        env:",
             "          WINDOWS_MATRIX: ${{ toJSON(matrix) }}",
         ]
@@ -123,9 +125,7 @@ def main() -> int:
         cwd=ROOT,
     )
     graph = json.loads(matrix)["windows-graph"]
-    updated = HEADER + "\n".join(
-        render_job(name, needs) for name, needs in graph.items()
-    )
+    updated = HEADER + "\n".join(render_job(name, **job) for name, job in graph.items())
     original = WORKFLOW.read_text() if WORKFLOW.exists() else ""
     if updated == original:
         return 0

@@ -425,6 +425,20 @@ class MatrixTests(unittest.TestCase):
             },
         )
 
+    def test_partial_plans_preserve_dependency_edges(self):
+        full = self.matrix("ci:all-targets")["windows-graph"]
+        for labels in (
+            "",
+            "python:3.16",
+            "ci:dry-run,python:all",
+            "arch:all,build:all",
+        ):
+            with self.subTest(labels=labels):
+                partial = self.matrix(labels)["windows-graph"]
+                self.assertTrue(partial)
+                for name, job in partial.items():
+                    self.assertEqual(job, full[name])
+
     def test_only_shared_configurations_get_producers(self):
         result = self.matrix("python:3.11,python:3.12,build:all")
         producers = [
@@ -471,13 +485,19 @@ class MatrixTests(unittest.TestCase):
             self.assertEqual(sum(name.startswith(dep + "-") for name in jobs), 7)
 
         builds = []
+        groups = set()
         for name, rows in jobs.items():
-            if not name.startswith("build-"):
+            job = graph[name]
+            if job["kind"] != "cpython":
                 self.assertEqual(len(rows), 1)
-                self.assertEqual(graph[name], [])
+                self.assertEqual(job["required"], [])
+                self.assertEqual(job["optional"], [])
                 continue
             builds.extend(rows)
-            crate, ssl, ffi = graph[name]
+            (crate,) = job["required"]
+            ssl, ffi = job["optional"]
+            self.assertNotIn((crate, ssl, ffi), groups)
+            groups.add((crate, ssl, ffi))
             for row in rows:
                 self.assertEqual(crate, row["crate_artifact_name"])
                 uplink = row["python"] == "3.11"
@@ -547,7 +567,8 @@ class MatrixTests(unittest.TestCase):
         self.assertEqual(plan["id"], "plan")
         graph = self.matrix("ci:all-targets")["windows-graph"]
         self.assertEqual(set(workflow), {"generate-matrix", *graph})
-        for name, needs in graph.items():
+        for name, spec in graph.items():
+            task = spec["kind"]
             job = workflow[name]
             selector = f"fromJSON(needs.generate-matrix.outputs.plan).{name}"
             self.assertEqual(
@@ -555,17 +576,21 @@ class MatrixTests(unittest.TestCase):
             )
             self.assertIn(f"{selector}[0] != null", job["if"])
             self.assertEqual(job["runs-on"], "${{ matrix.runner }}")
-            if needs:
-                task = "cpython"
-                self.assertEqual(job["needs"], ["generate-matrix", *needs])
+            if task == "cpython":
+                self.assertEqual(
+                    job["needs"],
+                    ["generate-matrix", *spec["required"], *spec["optional"]],
+                )
                 self.assertEqual(
                     job["permissions"], {"id-token": "write", "attestations": "write"}
                 )
                 self.assertIn("needs.generate-matrix.result == 'success'", job["if"])
-                self.assertIn(f"needs.{needs[0]}.result == 'success'", job["if"])
+                for dep in spec["required"]:
+                    self.assertIn(f"needs.{dep}.result == 'success'", job["if"])
+                for dep in spec["optional"]:
+                    self.assertNotIn(f"needs.{dep}.result", job["if"])
                 self.assertIn("!cancelled()", job["if"])
             else:
-                task = name.split("-", 1)[0]
                 self.assertEqual(job["needs"], "generate-matrix")
                 self.assertNotIn("permissions", job)
             (execute,) = job["steps"]

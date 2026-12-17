@@ -13,6 +13,8 @@
 import argparse
 import json
 import sys
+from collections import Counter
+from dataclasses import dataclass
 from typing import Any
 
 import astral_yaml
@@ -320,15 +322,31 @@ def generate_crate_build_matrix_entries(
     ]
 
 
-def generate_windows_jobs(
+@dataclass
+class BuildNode:
+    kind: str
+    row: dict[str, str]
+    required: tuple[str, ...] = ()
+    optional: tuple[str, ...] = ()
+    variant: str = ""
+
+
+def windows_toolchain_id(row: dict[str, str]) -> str:
+    target = row["target_triple"].removesuffix("-pc-windows-msvc")
+    return f"{target}-{row['platform_toolset']}"
+
+
+def generate_windows_graph(
     python_entries: list[dict[str, str]],
     crate_entries: list[dict[str, str]],
     variants: dict[str, Any],
-) -> tuple[dict[str, list[dict[str, str]]], dict[str, list[str]]]:
-    """Select the runnable matrix rows and record the static edges for those configurations."""
-    jobs = {row["crate_artifact_name"]: [row] for row in crate_entries}
-    # Crate rows originate in a set. Use stable ordering for the generated YAML.
-    graph: dict[str, list[str]] = {crate: [] for crate in sorted(jobs)}
+) -> dict[str, BuildNode]:
+    """Resolve each selected build's dependencies before grouping any rows."""
+    # Crate rows originate in a set. Keep the workflow order deterministic.
+    nodes = {
+        row["crate_artifact_name"]: BuildNode("crate", row)
+        for row in sorted(crate_entries, key=lambda row: row["crate_artifact_name"])
+    }
     # Job IDs use a representative minor so updating a reviewed script's hash
     # doesn't rename every CI check. The build still hashes the actual script.
     prepare_versions = {
@@ -337,11 +355,9 @@ def generate_windows_jobs(
         for minor in minors
     }
     openssl_by_python = variants["openssl_by_python"]
-    producers: dict[str, dict[str, str]] = {}
     toolchains = {}
     for row in python_entries:
-        target = row["target_triple"].removesuffix("-pc-windows-msvc")
-        group = f"{target}-{row['platform_toolset']}"
+        group = windows_toolchain_id(row)
         toolchain = (
             row["target_triple"],
             row["runner"],
@@ -356,24 +372,62 @@ def generate_windows_jobs(
         if openssl_variant not in variants["openssl"]:
             raise ValueError(f"Unknown Windows OpenSSL variant: {openssl_variant}")
         libffi_variant = prepare_versions.get(python, python).replace(".", "_")
-        consumer = f"build-{group}-{openssl_variant}-{libffi_variant}"
-        needs = [row["crate_artifact_name"]]
+        optional = []
         for dependency, variant in (
             ("openssl", openssl_variant),
             ("libffi", libffi_variant),
         ):
             name = f"{dependency}-{group}-{variant}"
-            needs.append(name)
-            # Declare the edge even when a singleton or dry run skips the producer.
-            graph[name] = []
-            if row.get("dry-run"):
-                continue
-            if name in producers:
-                jobs[name] = [producers[name]]
-            else:
-                producers[name] = {**row, "dependency": dependency}
-        graph[consumer] = needs
-        jobs.setdefault(consumer, []).append(row)
+            optional.append(name)
+            if name not in nodes:
+                nodes[name] = BuildNode(
+                    dependency, {**row, "dependency": dependency}, variant=variant
+                )
+
+        name = f"cpython-{group}-{python}-{row['build_options']}"
+        nodes[name] = BuildNode(
+            "cpython",
+            row,
+            required=(row["crate_artifact_name"],),
+            optional=tuple(optional),
+        )
+    return nodes
+
+
+def generate_windows_jobs(
+    nodes: dict[str, BuildNode],
+) -> tuple[dict[str, list[dict[str, str]]], dict[str, dict[str, Any]]]:
+    """Keep producers independent and combine CPython nodes with identical edges."""
+    # Single consumers build locally. Count across matrices, not within them.
+    consumers = Counter(
+        dep
+        for node in nodes.values()
+        if not node.row.get("dry-run")
+        for dep in node.optional
+    )
+    jobs: dict[str, list[dict[str, str]]] = {}
+    graph = {}
+    matrices = {}
+    for name, node in nodes.items():
+        if node.kind == "cpython":
+            edges = (node.required, node.optional)
+            if edges not in matrices:
+                # Preserve existing check names regardless of which rows were selected.
+                variants = "-".join(nodes[dep].variant for dep in node.optional)
+                matrix = f"build-{windows_toolchain_id(node.row)}-{variants}"
+                if matrix in graph:
+                    raise ValueError(f"Conflicting dependencies for {matrix}")
+                matrices[edges] = matrix
+            name = matrices[edges]
+
+        # Keep the edges even when a singleton or dry run skips the producer.
+        graph[name] = {
+            "kind": node.kind,
+            "required": node.required,
+            "optional": node.optional,
+        }
+        if node.kind in ("crate", "cpython") or consumers[name] > 1:
+            jobs.setdefault(name, []).append(node.row)
     return jobs, graph
 
 
@@ -733,7 +787,8 @@ def main() -> None:
         if args.matrix_type == "windows-jobs":
             with open("cpython-windows/dependency-variants.json") as f:
                 variants = json.load(f)
-            jobs, graph = generate_windows_jobs(python_entries, crate_entries, variants)
+            nodes = generate_windows_graph(python_entries, crate_entries, variants)
+            jobs, graph = generate_windows_jobs(nodes)
             result = {"windows-jobs": jobs, "windows-graph": graph}
         else:
             result["crate-build"] = {"include": crate_entries}

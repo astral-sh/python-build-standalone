@@ -1824,7 +1824,7 @@ def dependency_archive(
         inputs["run_id"] = env["GITHUB_RUN_ID"]
         inputs["run_attempt"] = env["GITHUB_RUN_ATTEMPT"]
         workflows = ROOT / ".github" / "workflows"
-        scripts.append(workflows / "windows.yml")
+        scripts.extend(workflows / name for name in ("windows.yml", "windows-jobs.yml"))
     prefix = dependency
     if dependency == "openssl":
         recipe = openssl_recipe(args.python)

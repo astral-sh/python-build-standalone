@@ -468,6 +468,7 @@ pub async fn command_fetch_release_distributions(args: &ArgMatches) -> Result<()
             if matches!(artifact.name.as_str(), "pythonbuild" | "toolchain")
                 || artifact.name.contains("install-only")
                 || artifact.name.contains("dockerbuild")
+                || artifact.name.starts_with("windows-dependency-")
                 || artifact.name.contains("crate-")
                 || artifact.name.contains("image-")
             {

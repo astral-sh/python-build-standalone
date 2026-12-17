@@ -1,0 +1,302 @@
+name: Windows jobs
+
+on:
+  workflow_call:
+    inputs:
+      task:
+        description: One of plan, crate, dependency, or build
+        type: string
+        required: true
+      rows:
+        type: string
+        default: '[]'
+    outputs:
+      plan:
+        description: Selected Windows jobs and their matrix rows
+        value: ${{ jobs.plan.outputs.plan }}
+
+env:
+  FORCE_COLOR: 1
+  UV_CACHE_DIR: ${{ github.workspace }}/.uv-cache
+  ARCHIVE_COMPRESSION: ${{ github.event_name == 'pull_request' && 'fast' || 'small' }}
+
+jobs:
+  plan:
+    if: inputs.task == 'plan'
+    permissions: {}
+    name: Generate build matrix
+    runs-on: ubuntu-latest
+    outputs:
+      plan: ${{ steps.set-matrix.outputs.plan }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: false
+
+      - name: Get pull request labels
+        id: get-labels
+        env:
+          PULL_REQUEST_LABELS: ${{ toJson(github.event.pull_request.labels.*.name) }}
+        run: |
+          # Convert GitHub labels array to comma-separated string
+          LABELS=$(echo "${PULL_REQUEST_LABELS}" | jq -r 'join(",")')
+          echo "labels=$LABELS" >> $GITHUB_OUTPUT
+
+      - name: Check if the `pythonbuild` crate changed
+        id: check-pythonbuild
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref || 'main' }}
+        run: |
+          merge_base=$(git merge-base HEAD "origin/${BASE_REF}")
+          if git diff --quiet "${merge_base}...HEAD" -- ':src/*.rs'; then
+              echo "changed=false" >> "$GITHUB_OUTPUT"
+          else
+              echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate build matrix
+        id: set-matrix
+        run: |
+          python3 scripts/generate-windows-workflow.py --check
+          uv run ci-matrix.py --platform windows --matrix-type windows-jobs --labels "${STEPS_GET_LABELS_OUTPUTS_LABELS}" --event ${{ github.event_name }} ${{ (steps.check-pythonbuild.outputs.changed == 'true' || github.ref == 'refs/heads/main') && '--force-crate-build' || '' }} > matrix.json
+
+          echo "plan=$(jq -c '."windows-jobs"' matrix.json)" >> "$GITHUB_OUTPUT"
+
+          # Display the matrix for debugging too
+          cat matrix.json | jq
+        env:
+          STEPS_GET_LABELS_OUTPUTS_LABELS: ${{ steps.get-labels.outputs.labels }}
+
+  crate:
+    if: inputs.task == 'crate'
+    permissions: {}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(inputs.rows) }}
+    name: crate / ${{ matrix.arch }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Emit rustc version
+        run: |
+          rustc --version > .rustc-version
+
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            C:/Rust/.cargo/registry
+            C:/Rust/.cargo/git
+            target
+          key: ${{ runner.os }}-pythonbuild-${{ hashFiles('Cargo.lock', '.rustc-version') }}
+
+      - name: Build
+        run: |
+          cargo build --release
+
+      - name: Upload executable
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ matrix.crate_artifact_name }}
+          path: target/release/pythonbuild.exe
+
+  dependency:
+    if: inputs.task == 'dependency'
+    permissions: {}
+    # Consumers retry a missing dependency with their own toolchain.
+    continue-on-error: true
+    runs-on: ${{ matrix.runner }}
+    env:
+      MATRIX_TARGET_TRIPLE: ${{ matrix.target_triple }}
+      MATRIX_PYTHON: cpython-${{ matrix.python }}
+      MATRIX_BUILD_OPTIONS: ${{ matrix.build_options }}
+      MATRIX_VS_VERSION: ${{ matrix.vs_version }}
+      MATRIX_PLATFORM_TOOLSET: ${{ matrix.platform_toolset }}
+      MATRIX_VC_TOOLS_VERSION: ${{ matrix.vc_tools_version }}
+      MATRIX_DEPENDENCY: ${{ matrix.dependency }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(inputs.rows) }}
+      fail-fast: false
+    name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: false
+
+      - name: Resolve dependency archive name
+        id: keys
+        shell: pwsh
+        run: >-
+          uv run --no-dev build.py
+          --target-triple "$env:MATRIX_TARGET_TRIPLE" --python "$env:MATRIX_PYTHON"
+          --sh C:\cygwin\bin\sh.exe --options "$env:MATRIX_BUILD_OPTIONS"
+          --vs "$env:MATRIX_VS_VERSION" --platform-toolset "$env:MATRIX_PLATFORM_TOOLSET"
+          --vc-tools-version "$env:MATRIX_VC_TOOLS_VERSION" --compression "$env:ARCHIVE_COMPRESSION"
+          --dependency "$env:MATRIX_DEPENDENCY" --write-dependency-keys "$env:GITHUB_OUTPUT"
+
+      - name: Install Cygwin for libffi
+        if: matrix.dependency == 'libffi'
+        shell: pwsh
+        run: ./scripts/install-cygwin.ps1 -Packages autoconf,automake,libtool,make
+
+      - name: Build dependency
+        shell: pwsh
+        run: >-
+          uv run --no-dev build.py
+          --target-triple "$env:MATRIX_TARGET_TRIPLE" --python "$env:MATRIX_PYTHON"
+          --sh C:\cygwin\bin\sh.exe --options "$env:MATRIX_BUILD_OPTIONS"
+          --vs "$env:MATRIX_VS_VERSION" --platform-toolset "$env:MATRIX_PLATFORM_TOOLSET"
+          --vc-tools-version "$env:MATRIX_VC_TOOLS_VERSION" --compression "$env:ARCHIVE_COMPRESSION"
+          --dependency "$env:MATRIX_DEPENDENCY"
+
+      - name: Upload dependency
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: windows-dependency-${{ matrix.dependency }}-${{ github.run_attempt }}-${{ steps.keys.outputs[format('{0}_digest', matrix.dependency)] }}
+          path: build/${{ steps.keys.outputs[matrix.dependency] }}
+          if-no-files-found: error
+          retention-days: 1
+
+  build:
+    if: inputs.task == 'build'
+    timeout-minutes: 90
+    # The caller grants this job the permissions needed for attestations.
+    runs-on: ${{ matrix.runner }}
+    env:
+      MATRIX_TARGET_TRIPLE: ${{ matrix.target_triple }}
+      MATRIX_PYTHON: cpython-${{ matrix.python }}
+      MATRIX_BUILD_OPTIONS: ${{ matrix.build_options }}
+      MATRIX_VS_VERSION: ${{ matrix.vs_version }}
+      MATRIX_PLATFORM_TOOLSET: ${{ matrix.platform_toolset }}
+      MATRIX_VC_TOOLS_VERSION: ${{ matrix.vc_tools_version }}
+    strategy:
+      matrix:
+        include: ${{ fromJSON(inputs.rows) }}
+      fail-fast: false
+    name: ${{ matrix.target_triple }} / ${{ matrix.python }} / ${{ matrix.build_options }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: latest-known
+          require-checksums: true
+          enable-cache: false
+
+      - name: Download pythonbuild Executable
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ matrix.crate_artifact_name }}
+
+      # Prepare the Python environment before starting the build.
+      - name: Bootstrap Python environment
+        run: |
+          uv run --no-dev build.py --help
+
+      - name: Resolve dependency archive names
+        id: keys
+        if: ${{ ! matrix.dry-run }}
+        shell: pwsh
+        run: >-
+          uv run --no-dev build.py
+          --target-triple "$env:MATRIX_TARGET_TRIPLE" --python "$env:MATRIX_PYTHON"
+          --sh C:\cygwin\bin\sh.exe --options "$env:MATRIX_BUILD_OPTIONS"
+          --vs "$env:MATRIX_VS_VERSION" --platform-toolset "$env:MATRIX_PLATFORM_TOOLSET"
+          --vc-tools-version "$env:MATRIX_VC_TOOLS_VERSION" --compression "$env:ARCHIVE_COMPRESSION"
+          --write-dependency-keys "$env:GITHUB_OUTPUT"
+
+      # An exact pattern allows zero matches (e.g. no producer for a singleton).
+      # A single-file upload strips the directory, so restore it under the full digest.
+      - name: Download OpenSSL
+        if: steps.keys.outputs.openssl_digest
+        id: openssl
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: windows-dependency-openssl-${{ github.run_attempt }}-${{ steps.keys.outputs.openssl_digest }}
+          path: build/${{ steps.keys.outputs.openssl_digest }}
+          merge-multiple: true
+
+      - name: Download libffi
+        if: steps.keys.outputs.libffi_digest
+        id: libffi
+        continue-on-error: true
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: windows-dependency-libffi-${{ github.run_attempt }}-${{ steps.keys.outputs.libffi_digest }}
+          path: build/${{ steps.keys.outputs.libffi_digest }}
+          merge-multiple: true
+
+      - name: Prepare local dependency builds
+        if: ${{ ! matrix.dry-run }}
+        shell: pwsh
+        env:
+          OPENSSL_ARCHIVE: ${{ steps.keys.outputs.openssl }}
+          LIBFFI_ARCHIVE: ${{ steps.keys.outputs.libffi }}
+          OPENSSL_DOWNLOAD: ${{ steps.openssl.outcome }}
+          LIBFFI_DOWNLOAD: ${{ steps.libffi.outcome }}
+        run: |
+          # A failed download or digest check can leave a partial archive on disk.
+          if ($env:OPENSSL_DOWNLOAD -ne 'success' -and (Test-Path -LiteralPath "build/$env:OPENSSL_ARCHIVE" -PathType Leaf)) {
+            Remove-Item -LiteralPath "build/$env:OPENSSL_ARCHIVE"
+          }
+          $archive = "build/$env:LIBFFI_ARCHIVE"
+          if ($env:LIBFFI_DOWNLOAD -ne 'success' -and (Test-Path -LiteralPath $archive -PathType Leaf)) {
+            Remove-Item -LiteralPath $archive
+          }
+          if (!(Test-Path -LiteralPath $archive -PathType Leaf)) {
+            ./scripts/install-cygwin.ps1 -Packages autoconf,automake,libtool,make
+          }
+
+      - name: Build
+        if: ${{ ! matrix.dry-run }}
+        shell: pwsh
+        run: >-
+          uv run --no-dev build.py
+          --target-triple "$env:MATRIX_TARGET_TRIPLE" --python "$env:MATRIX_PYTHON"
+          --sh C:\cygwin\bin\sh.exe --options "$env:MATRIX_BUILD_OPTIONS"
+          --vs "$env:MATRIX_VS_VERSION" --platform-toolset "$env:MATRIX_PLATFORM_TOOLSET"
+          --vc-tools-version "$env:MATRIX_VC_TOOLS_VERSION" --compression "$env:ARCHIVE_COMPRESSION"
+
+      - name: Generate attestations
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        if: ${{ github.ref == 'refs/heads/main' }}
+        with:
+          subject-path: dist/*
+
+      - name: Upload Distributions
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cpython-${{ matrix.python }}-${{ matrix.target_triple }}-${{ matrix.build_options }}
+          path: dist/*
+          compression-level: '0'
+
+      - name: Validate Distribution
+        if: ${{ ! matrix.dry-run }}
+        run: |
+          $Dists = Resolve-Path -Path "dist/*.tar.zst" -Relative
+          .\pythonbuild.exe validate-distribution $Dists
+          if ($LASTEXITCODE -ne 0) {
+            exit $LASTEXITCODE
+          }
+          uv run --no-dev test-distribution.py $Dists

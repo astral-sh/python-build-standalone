@@ -5,7 +5,6 @@
 
 import argparse
 import concurrent.futures
-import hashlib
 import io
 import json
 import multiprocessing
@@ -15,7 +14,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tarfile
 import tempfile
 import zipfile
 
@@ -760,6 +758,16 @@ def build_openssl(
             create_tar_from_directory(fh, install)
 
 
+def check_libffi_script(python: str, script: pathlib.Path) -> None:
+    # The reviewed scripts differ only in the default ARM32 selection and
+    # Cygwin installer. We specify the architecture and supply Cygwin ourselves.
+    digest = hash_path(script)
+    if digest not in WINDOWS_VARIANTS["libffi_prepare_scripts"]:
+        raise ValueError(
+            f"Unreviewed {python} prepare_libffi.bat ({digest}); review dependency-variants.json"
+        )
+
+
 def build_libffi(
     python: str,
     arch: str,
@@ -767,6 +775,7 @@ def build_libffi(
     msvc_version: str,
     vc_tools_version: str,
     dest_archive: pathlib.Path,
+    check_variant: bool = False,
 ):
     with tempfile.TemporaryDirectory(prefix="libffi-build-") as td:
         td = pathlib.Path(td)
@@ -783,6 +792,9 @@ def build_libffi(
         prepare_libffi = (
             td / f"Python-{python_entry['version']}" / "PCbuild" / "prepare_libffi.bat"
         )
+
+        if check_variant:
+            check_libffi_script(python, prepare_libffi)
 
         # The upstream script activates Visual Studio again. Keep it on the
         # same version selection as OpenSSL and CPython, and stop if setup fails.
@@ -1178,6 +1190,7 @@ def build_cpython(
     openssl_archive,
     libffi_archive,
     openssl_entry: str,
+    check_libffi_variant: bool = False,
 ) -> pathlib.Path:
     parsed_build_options = set(build_options.split("+"))
     debug = "debug" in parsed_build_options
@@ -1362,6 +1375,11 @@ def build_cpython(
         ).unlink()
 
         cpython_source_path = td / f"Python-{python_version}"
+        if check_libffi_variant:
+            check_libffi_script(
+                python_entry_name,
+                cpython_source_path / "PCbuild" / "prepare_libffi.bat",
+            )
 
         # Keep ensurepip's bundled pip in sync with the pip installed below.
         ensurepip = cpython_source_path / "Lib" / "ensurepip"
@@ -1775,98 +1793,30 @@ def fetch_strawberry_perl() -> pathlib.Path:
     return strawberryperl
 
 
-def libffi_prepare_sha256(python: str) -> str:
-    archive = download_entry(python, BUILD)
-    script = f"Python-{DOWNLOADS[python]['version']}/PCbuild/prepare_libffi.bat"
-    # Check the actual script before selecting an archive, even on consumers.
-    with tarfile.open(archive, "r|*") as tf:
-        for member in tf:
-            if member.name == script and member.isfile():
-                with tf.extractfile(member) as fh:
-                    return hashlib.sha256(fh.read()).hexdigest()
-    raise FileNotFoundError(f"{script} is missing from {archive}")
-
-
-def dependency_archive(
-    dependency: str, args: argparse.Namespace, build_env: dict[str, str]
-) -> pathlib.Path:
-    env = {k.upper(): v for k, v in build_env.items()}
-    inputs = {
-        "dependency": dependency,
-        "target": args.target_triple,
-        "vs": args.vs,
-        "toolset": args.platform_toolset,
-        "vcvars_ver": args.vc_tools_version,
-        "sdk": args.windows_sdk_version,
-        "resolved_msvc": env["VCTOOLSVERSION"],
-        "resolved_sdk": env["WINDOWSSDKVERSION"],
-        "environment": {
-            name: env.get(name)
-            for name in (
-                "VCTOOLSINSTALLDIR WINDOWSSDKDIR UCRTVERSION VSCMD_VER IMAGEVERSION "
-                "INCLUDE LIB LIBPATH CL _CL_ LINK _LINK_ "
-                "AR ARFLAGS AS ASFLAGS CC CFLAGS CXX CXXFLAGS CPP CPPFLAGS CPPDEFINES "
-                "CPPINCLUDES CROSS_COMPILE HASHBANGPERL LD LDFLAGS LDLIBS LIBS MT MTFLAGS "
-                "PERL RANLIB RC RCFLAGS WINDRES OBJCOPY RM"
-            ).split()
-        },
-    }
-    for name in ("cl.exe", "link.exe"):
-        path = shutil.which(name, path=env["PATH"])
-        if not path:
-            raise RuntimeError(f"Visual Studio environment is missing {name}")
-        inputs[name] = hash_path(pathlib.Path(path))
-
-    scripts = [SUPPORT / "build.py", ROOT / "pythonbuild" / "utils.py"]
-    ci = env.get("GITHUB_ACTIONS") == "true"
-    if ci:
-        # A rerun can reuse a previous attempt, but never a different workflow run.
-        inputs["run_id"] = env["GITHUB_RUN_ID"]
-        scripts.append(ROOT / ".github" / "workflows" / "windows.yml")
-        scripts.append(ROOT / "scripts" / "build-windows.ps1")
-        inputs["actions"] = {
-            task: hash_path(
-                ROOT / ".github" / "actions" / f"windows-{task}" / "action.yml"
-            )
-            for task in (dependency, "cpython")
+def dependency_archives(args: argparse.Namespace) -> dict[str, pathlib.Path]:
+    if args.dependency_dir is not None:
+        # CI selects compatible artifacts in the build graph. Each job has
+        # its own directory with one archive per dependency.
+        return {
+            "openssl": args.dependency_dir / "openssl.tar",
+            "libffi": args.dependency_dir / "libffi.tar",
         }
-    prefix = dependency
-    if dependency == "openssl":
-        recipe = openssl_recipe(args.python)
-        entries = [
-            recipe["source"],
-            "nasm-windows-bin",
-            "jom-windows-bin",
-            "strawberryperl",
-        ]
-        inputs["uplink"] = recipe["uplink"]
-        if inputs["uplink"]:
-            scripts.append(SUPPORT / "patch-openssl-uplink.patch")
-    else:
-        entries = ["libffi"]
-        prepare_sha256 = libffi_prepare_sha256(args.python)
-        inputs["prepare_libffi_sha256"] = prepare_sha256
-        prefix = f"libffi-{prepare_sha256[:7]}"
-        # An unreviewed script could read other files from the same CPython tree.
-        if prepare_sha256 not in WINDOWS_VARIANTS["libffi_prepare_scripts"]:
-            entries.append(args.python)
-        inputs["sh"] = str(args.sh)
-        if ci:
-            scripts.append(ROOT / "scripts" / "install-cygwin.ps1")
-        else:
-            scripts.append(args.sh)
-            installed = args.sh.parent.parent / "etc" / "setup" / "installed.db"
-            if installed.exists():
-                scripts.append(installed)
 
-    inputs["sources"] = {
-        name: (DOWNLOADS[name]["version"], DOWNLOADS[name]["sha256"])
-        for name in entries
+    # Preserve the existing local archive names and reuse behavior.
+    recipe = openssl_recipe(args.python)
+    uplink = "uplink" if recipe["uplink"] else "no-uplink"
+    compiler = f"{args.platform_toolset}-{args.vc_tools_version}"
+    return {
+        "openssl": BUILD
+        / (
+            f"{recipe['source']}-{args.target_triple}-{args.options}-{uplink}-{compiler}.tar"
+        ),
+        "libffi": BUILD
+        / (
+            f"libffi-{DOWNLOADS['libffi']['version']}-{args.target_triple}-"
+            f"{args.options}-{compiler}.tar"
+        ),
     }
-    inputs["scripts"] = {p.name: hash_path(p) for p in scripts}
-    digest = hashlib.sha256(json.dumps(inputs, sort_keys=True).encode()).hexdigest()
-    # Use the full digest for artifact lookup even when two short names coincide.
-    return BUILD / digest / f"{prefix}-{digest[:7]}.tar"
 
 
 def ensure_dependency(dependency: str, archive: pathlib.Path, args: argparse.Namespace):
@@ -1878,7 +1828,7 @@ def ensure_dependency(dependency: str, archive: pathlib.Path, args: argparse.Nam
     log(f"building {archive.name}")
     arch = TARGET_ARCHITECTURES[args.target_triple]
     # Publish only a complete archive, even if a local build is interrupted.
-    archive.parent.mkdir(exist_ok=True)
+    archive.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=archive.parent) as td:
         tmp = pathlib.Path(td) / archive.name
         if dependency == "openssl":
@@ -1893,7 +1843,13 @@ def ensure_dependency(dependency: str, archive: pathlib.Path, args: argparse.Nam
             )
         else:
             build_libffi(
-                args.python, arch, args.sh, args.vs, args.vc_tools_version, tmp
+                args.python,
+                arch,
+                args.sh,
+                args.vs,
+                args.vc_tools_version,
+                tmp,
+                check_variant=args.dependency_dir is not None,
             )
         tmp.replace(archive)
 
@@ -1953,9 +1909,9 @@ def main() -> None:
         "--dependency", choices=("openssl", "libffi"), help="Build only this dependency"
     )
     parser.add_argument(
-        "--write-dependency-keys",
+        "--dependency-dir",
         type=pathlib.Path,
-        help="Append dependency archive paths and digests to a GitHub Actions output file and exit",
+        help="Read or write openssl.tar and libffi.tar in an isolated directory",
     )
     parser.add_argument(
         "--windows-sdk-version",
@@ -1992,27 +1948,12 @@ def main() -> None:
         log(f"using {args.platform_toolset} with MSVC {args.vc_tools_version}")
         build_env = get_visual_studio_environment(args.vs, arch, args.vc_tools_version)
         os.environ.update(build_env)
-        archives = {}
-        for dep in [args.dependency] if args.dependency else ["openssl", "libffi"]:
-            dep_env = build_env
-            if dep == "libffi" and arch == "arm64":
-                # prepare_libffi.bat activates the x86-hosted ARM64 tools.
-                dep_env = get_visual_studio_environment(
-                    args.vs, "x86_arm64", args.vc_tools_version
-                )
-            archives[dep] = dependency_archive(dep, args, dep_env)
-
-        if args.write_dependency_keys:
-            with args.write_dependency_keys.open("a", encoding="utf-8") as fh:
-                for name, archive in archives.items():
-                    print(f"{name}={archive.relative_to(BUILD).as_posix()}", file=fh)
-                    print(f"{name}_digest={archive.parent.name}", file=fh)
+        archives = dependency_archives(args)
+        if args.dependency:
+            ensure_dependency(args.dependency, archives[args.dependency], args)
             return
-
         for name, archive in archives.items():
             ensure_dependency(name, archive, args)
-        if args.dependency:
-            return
 
         LOG_PREFIX[0] = "cpython"
         tar_path = build_cpython(
@@ -2025,6 +1966,7 @@ def main() -> None:
             openssl_archive=archives["openssl"],
             libffi_archive=archives["libffi"],
             openssl_entry=openssl_recipe(args.python)["source"],
+            check_libffi_variant=args.dependency_dir is not None,
         )
 
         if "PYBUILD_RELEASE_TAG" in os.environ:

@@ -69,7 +69,9 @@ def render_job(name: str, *, kind: str, dependencies: list[str]) -> str:
         )
     elif kind == "crate":
         title = "crate / ${{ matrix.arch }}"
-    elif kind in ("openssl", "libffi"):
+    elif kind == "libffi":
+        title = "libffi / ${{ matrix.target_triple }} / ${{ matrix.platform_toolset }}"
+    elif kind == "openssl":
         title = "${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}"
     else:
         raise ValueError(f"Unknown Windows job: {name}")

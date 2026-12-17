@@ -7,8 +7,8 @@
     "standard": {"source": "openssl-3.5", "uplink": false},
     "uplink": {"source": "openssl-3.5", "uplink": true}
   },
-  "libffi_prepare_scripts": {
-    "ee2ce6baaa441f01907806376f25c5affdec0fe26707978d423d0c2203a61139": ["3.11"],
-    "617b434a4f79bef8934a0d5613c88ff859a2f95dba13b4521d3ba317cbdbeb19": ["3.12", "3.13", "3.14", "3.15", "3.16"]
-  }
+  "libffi_prepare_scripts": [
+    "ee2ce6baaa441f01907806376f25c5affdec0fe26707978d423d0c2203a61139",
+    "617b434a4f79bef8934a0d5613c88ff859a2f95dba13b4521d3ba317cbdbeb19"
+  ]
 }

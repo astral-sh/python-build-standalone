@@ -345,13 +345,6 @@ def generate_windows_graph(
         row["crate_artifact_name"]: BuildNode("crate", row)
         for row in sorted(crate_entries, key=lambda row: row["crate_artifact_name"])
     }
-    # Job IDs use a representative minor so updating a reviewed script's hash
-    # doesn't rename every CI check. The build still hashes the actual script.
-    prepare_versions = {
-        minor: minors[0]
-        for minors in variants["libffi_prepare_scripts"].values()
-        for minor in minors
-    }
     openssl_by_python = variants["openssl_by_python"]
     toolchains = {}
     for row in python_entries:
@@ -369,21 +362,28 @@ def generate_windows_graph(
         openssl_variant = openssl_by_python.get(python, openssl_by_python["default"])
         if openssl_variant not in variants["openssl"]:
             raise ValueError(f"Unknown Windows OpenSSL variant: {openssl_variant}")
-        libffi_variant = prepare_versions.get(python, python).replace(".", "_")
         dependencies = [row["crate_artifact_name"]]
-        for dependency, variant in (
-            ("openssl", openssl_variant),
-            ("libffi", libffi_variant),
+        artifacts = {}
+        for dependency, name in (
+            ("openssl", f"openssl-{group}-{openssl_variant}"),
+            ("libffi", f"libffi-{group}"),
         ):
-            name = f"{dependency}-{group}-{variant}"
             dependencies.append(name)
+            field = f"{dependency}_artifact_name"
+            artifacts[field] = f"windows-dependency-{name}"
             if name not in nodes:
                 nodes[name] = BuildNode(
-                    dependency, {**row, "dependency": dependency}, variant=variant
+                    dependency,
+                    {**row, "dependency": dependency, field: artifacts[field]},
                 )
 
         name = f"cpython-{group}-{python}-{row['build_options']}"
-        nodes[name] = BuildNode("cpython", row, dependencies=tuple(dependencies))
+        nodes[name] = BuildNode(
+            "cpython",
+            {**row, **artifacts},
+            dependencies=tuple(dependencies),
+            variant=openssl_variant,
+        )
     return nodes
 
 
@@ -399,10 +399,7 @@ def generate_windows_jobs(
             edges = node.dependencies
             if edges not in matrices:
                 # Preserve existing check names regardless of which rows were selected.
-                variants = "-".join(
-                    nodes[dep].variant for dep in edges if nodes[dep].variant
-                )
-                matrix = f"build-{windows_toolchain_id(node.row)}-{variants}"
+                matrix = f"build-{windows_toolchain_id(node.row)}-{node.variant}"
                 if matrix in graph:
                     raise ValueError(f"Conflicting dependencies for {matrix}")
                 matrices[edges] = matrix

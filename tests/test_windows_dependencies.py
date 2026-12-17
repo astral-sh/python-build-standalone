@@ -341,6 +341,12 @@ class DependencyTests(unittest.TestCase):
             cpython.call_args.kwargs["build_options"], "freethreaded+debug"
         )
 
+        # A rerun of just the consumer can use the original producers' archives.
+        with mock.patch.dict(self.env, GITHUB_RUN_ATTEMPT="2"):
+            run("consumer")
+        self.assertEqual((ssl.call_count, ffi.call_count), (1, 1))
+        self.assertEqual(cpython.call_count, 2)
+
         self.pin_source(14, b"updated script")
         new_keys = self.root / "new-outputs"
         run("consumer", "--write-dependency-keys", str(new_keys))
@@ -350,18 +356,27 @@ class DependencyTests(unittest.TestCase):
         self.assertFalse((self.root / "consumer" / changed["libffi"]).exists())
         run("consumer")
         self.assertEqual((ssl.call_count, ffi.call_count), (1, 2))
-        self.assertEqual(cpython.call_count, 2)
         run("consumer")
         self.assertEqual((ssl.call_count, ffi.call_count), (1, 2))
 
-        # A partial workflow rerun may only run the consumer. Even if the
-        # old archives are still present, both dependencies must be built.
-        with mock.patch.dict(self.env, GITHUB_RUN_ATTEMPT="2"):
-            run("consumer")
-            self.assertEqual((ssl.call_count, ffi.call_count), (2, 3))
+        # A different run must build both dependencies even if the files remain.
         with mock.patch.dict(self.env, GITHUB_RUN_ID="124"):
             run("consumer")
+            self.assertEqual((ssl.call_count, ffi.call_count), (2, 3))
+
+        # Local builds compile missing dependencies once and reuse them.
+        with mock.patch.dict(self.env, GITHUB_ACTIONS="false"):
+            run("local")
+            run("local")
             self.assertEqual((ssl.call_count, ffi.call_count), (3, 4))
+
+    def test_ci_archives_are_scoped_to_the_run(self):
+        for dep in ("openssl", "libffi"):
+            original = self.archive(dep)
+            with mock.patch.dict(self.env, GITHUB_RUN_ATTEMPT="2"):
+                self.assertEqual(original, self.archive(dep))
+            with mock.patch.dict(self.env, GITHUB_RUN_ID="124"):
+                self.assertNotEqual(original, self.archive(dep))
 
     def test_failure_does_not_publish_partial_archive(self):
         def fail(python, arch, sh, vs, vc, tmp):
@@ -396,11 +411,17 @@ class MatrixTests(unittest.TestCase):
         ]
         return json.loads(subprocess.check_output(argv, cwd=ROOT))
 
-    def test_no_speculative_producers(self):
+    def test_single_build_requires_both_producers(self):
         default = self.matrix()
         jobs = default["windows-jobs"]
         self.assertEqual(
-            set(jobs), {"crate-windows-x86_64", "build-x86_64-v143-standard-3_12"}
+            set(jobs),
+            {
+                "crate-windows-x86_64",
+                "openssl-x86_64-v143-standard",
+                "libffi-x86_64-v143-3_12",
+                "build-x86_64-v143-standard-3_12",
+            },
         )
         self.assertEqual(
             jobs["build-x86_64-v143-standard-3_12"],
@@ -410,9 +431,9 @@ class MatrixTests(unittest.TestCase):
             self.assertEqual(self.matrix(labels)["windows-jobs"], {})
         dry_run = self.matrix("ci:dry-run,python:all")["windows-jobs"]
         self.assertTrue(dry_run)
-        self.assertTrue(all(name.startswith(("crate-", "build-")) for name in dry_run))
+        self.assertEqual(set(dry_run), set(self.matrix("python:all")["windows-jobs"]))
         for name, rows in dry_run.items():
-            if name.startswith("build-"):
+            if not name.startswith("crate-"):
                 self.assertTrue(all(row["dry-run"] for row in rows))
         crate_only = self.matrix("platform:linux", "--force-crate-build")
         self.assertEqual(
@@ -439,7 +460,7 @@ class MatrixTests(unittest.TestCase):
                 for name, job in partial.items():
                     self.assertEqual(job, full[name])
 
-    def test_only_shared_configurations_get_producers(self):
+    def test_one_producer_per_selected_variant(self):
         result = self.matrix("python:3.11,python:3.12,build:all")
         producers = [
             row
@@ -459,7 +480,12 @@ class MatrixTests(unittest.TestCase):
         jobs = result["windows-jobs"]
         self.assertCountEqual(
             [name for name in jobs if name.startswith(("openssl-", "libffi-"))],
-            ["openssl-x86_64-v143-standard", "libffi-x86_64-v143-3_12"],
+            [
+                "openssl-x86_64-v143-standard",
+                "libffi-x86_64-v143-3_12",
+                "openssl-x86_64-v143-uplink",
+                "libffi-x86_64-v143-3_11",
+            ],
         )
 
     def test_reduced_matrix(self):
@@ -490,12 +516,10 @@ class MatrixTests(unittest.TestCase):
             job = graph[name]
             if job["kind"] != "cpython":
                 self.assertEqual(len(rows), 1)
-                self.assertEqual(job["required"], [])
-                self.assertEqual(job["optional"], [])
+                self.assertEqual(job["dependencies"], [])
                 continue
             builds.extend(rows)
-            (crate,) = job["required"]
-            ssl, ffi = job["optional"]
+            crate, ssl, ffi = job["dependencies"]
             self.assertNotIn((crate, ssl, ffi), groups)
             groups.add((crate, ssl, ffi))
             for row in rows:
@@ -522,8 +546,11 @@ class MatrixTests(unittest.TestCase):
         consumer = astral_yaml.loads(
             (ACTIONS / "windows-cpython/action.yml").read_text()
         )["runs"]["steps"]
-        downloads = {step.get("id"): step for step in consumer}
-        for dep in ("openssl", "libffi"):
+        steps = {step.get("name"): step for step in consumer}
+        self.assertFalse(
+            any("install-cygwin.ps1" in step.get("run", "") for step in consumer)
+        )
+        for dep, display in (("openssl", "OpenSSL"), ("libffi", "libffi")):
             producer = astral_yaml.loads(
                 (ACTIONS / f"windows-{dep}/action.yml").read_text()
             )["runs"]["steps"]
@@ -546,15 +573,20 @@ class MatrixTests(unittest.TestCase):
             self.assertEqual(
                 upload["with"]["path"], "build/${{ steps.keys.outputs." + dep + " }}"
             )
-            step = downloads[dep]
+            self.assertTrue(upload["with"]["overwrite"])
+            self.assertEqual(upload["with"]["if-no-files-found"], "error")
+            step = steps[f"Download {display}"]
             self.assertTrue(step["uses"].startswith("actions/download-artifact@"))
-            self.assertTrue(step["continue-on-error"])
+            self.assertNotIn("continue-on-error", step)
+            self.assertNotIn("pattern", step["with"])
+            self.assertEqual(step["with"]["digest-mismatch"], "error")
             self.assertNotIn("run-id", step["with"])
             self.assertNotIn("github-token", step["with"])
             expected = upload["with"]["name"]
-            self.assertIn("${{ github.run_attempt }}", expected)
+            self.assertIn("${{ github.run_id }}", expected)
+            self.assertNotIn("run_attempt", expected)
             self.assertIn(f"steps.keys.outputs.{dep}_digest", expected)
-            self.assertEqual(step["with"]["pattern"], expected)
+            self.assertEqual(step["with"]["name"], expected)
 
     def test_windows_workflow(self):
         dag = astral_yaml.loads(WORKFLOW.read_text())
@@ -574,31 +606,26 @@ class MatrixTests(unittest.TestCase):
             self.assertEqual(
                 job["strategy"]["matrix"]["include"], "${{ " + selector + " }}"
             )
-            self.assertIn(f"{selector}[0] != null", job["if"])
+            # A plain condition preserves Actions' implicit success() check on every need.
+            self.assertEqual(job["if"], f"{selector}[0] != null")
             self.assertEqual(job["runs-on"], "${{ matrix.runner }}")
             if task == "cpython":
                 self.assertEqual(
                     job["needs"],
-                    ["generate-matrix", *spec["required"], *spec["optional"]],
+                    ["generate-matrix", *spec["dependencies"]],
                 )
                 self.assertEqual(
                     job["permissions"], {"id-token": "write", "attestations": "write"}
                 )
-                self.assertIn("needs.generate-matrix.result == 'success'", job["if"])
-                for dep in spec["required"]:
-                    self.assertIn(f"needs.{dep}.result == 'success'", job["if"])
-                for dep in spec["optional"]:
-                    self.assertNotIn(f"needs.{dep}.result", job["if"])
-                self.assertIn("!cancelled()", job["if"])
             else:
                 self.assertEqual(job["needs"], "generate-matrix")
                 self.assertNotIn("permissions", job)
             (execute,) = job["steps"]
             self.assertEqual(execute["uses"], f"$/.github/actions/windows-{task}")
             self.assertEqual(execute["env"]["WINDOWS_MATRIX"], "${{ toJSON(matrix) }}")
-            self.assertEqual(
-                job.get("continue-on-error", False), task in ("openssl", "libffi")
-            )
+            self.assertNotIn("continue-on-error", job)
+            if task in ("openssl", "libffi"):
+                self.assertEqual(execute["if"], "${{ ! matrix.dry-run }}")
             if task != "crate":
                 self.assertFalse(job["strategy"]["fail-fast"])
 

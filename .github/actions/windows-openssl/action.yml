@@ -1,5 +1,5 @@
 name: Build Windows OpenSSL
-description: Build and upload OpenSSL for this Windows workflow attempt.
+description: Build and upload OpenSSL for this Windows workflow run.
 runs:
   using: composite
   steps:
@@ -26,7 +26,9 @@ runs:
     - name: Upload OpenSSL
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
-        name: windows-dependency-openssl-${{ github.run_attempt }}-${{ steps.keys.outputs.openssl_digest }}
+        name: windows-dependency-openssl-${{ github.run_id }}-${{ steps.keys.outputs.openssl_digest }}
         path: build/${{ steps.keys.outputs.openssl }}
         if-no-files-found: error
-        retention-days: 1
+        # Keep the artifact for reruns, replacing it if this producer reruns.
+        retention-days: 30
+        overwrite: true

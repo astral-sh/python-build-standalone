@@ -49,41 +49,30 @@ jobs:
 """
 
 
-def render_job(
-    name: str, *, kind: str, required: list[str], optional: list[str]
-) -> str:
+def render_job(name: str, *, kind: str, dependencies: list[str]) -> str:
     if not re.fullmatch(r"[a-zA-Z_][a-zA-Z0-9_-]*", name):
         raise ValueError(f"Invalid Actions job ID: {name}")
     rows = f"fromJSON(needs.generate-matrix.outputs.plan).{name}"
-    lines = [f"  {name}:"]
+    needs = "generate-matrix"
+    if dependencies:
+        needs = f"[generate-matrix, {', '.join(dependencies)}]"
+    lines = [f"  {name}:", f"    needs: {needs}", f"    if: {rows}[0] != null"]
     if kind == "cpython":
-        # A missing producer can be rebuilt locally, but the plan and Rust
-        # executable must both have succeeded, even with !cancelled().
-        needs = required + optional
-        checks = [f"          needs.{dep}.result == 'success' &&" for dep in required]
         title = "${{ matrix.target_triple }} / ${{ matrix.python }} / ${{ matrix.build_options }}"
         lines.extend(
             [
-                f"    needs: [generate-matrix, {', '.join(needs)}]",
-                "    if: >-",
-                "      ${{ !cancelled() && needs.generate-matrix.result == 'success' &&",
-                *checks,
-                f"          {rows}[0] != null }}}}",
                 "    timeout-minutes: 90",
                 "    permissions:",
                 "      id-token: write",
                 "      attestations: write",
             ]
         )
+    elif kind == "crate":
+        title = "crate / ${{ matrix.arch }}"
+    elif kind in ("openssl", "libffi"):
+        title = "${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}"
     else:
-        lines.extend(["    needs: generate-matrix", f"    if: {rows}[0] != null"])
-        if kind == "crate":
-            title = "crate / ${{ matrix.arch }}"
-        elif kind in ("openssl", "libffi"):
-            title = "${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}"
-            lines.append("    continue-on-error: true")
-        else:
-            raise ValueError(f"Unknown Windows job: {name}")
+        raise ValueError(f"Unknown Windows job: {name}")
 
     lines.extend(
         [f"    name: {title}", "    runs-on: ${{ matrix.runner }}", "    strategy:"]
@@ -96,6 +85,13 @@ def render_job(
             f"        include: ${{{{ {rows} }}}}",
             "    steps:",
             f"      - uses: $/.github/actions/windows-{kind}",
+        ]
+    )
+    # Exercise the same dependency graph on dry runs without compiling libraries.
+    if kind in ("openssl", "libffi"):
+        lines.append("        if: ${{ ! matrix.dry-run }}")
+    lines.extend(
+        [
             "        env:",
             "          WINDOWS_MATRIX: ${{ toJSON(matrix) }}",
         ]

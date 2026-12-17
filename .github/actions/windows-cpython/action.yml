@@ -32,48 +32,22 @@ runs:
       shell: pwsh
       run: ./scripts/build-windows.ps1 --write-dependency-keys "$env:GITHUB_OUTPUT"
 
-    # An exact pattern allows zero matches (e.g. no producer for a singleton).
     # A single-file upload strips the directory, so restore it under the full digest.
     - name: Download OpenSSL
-      if: steps.keys.outputs.openssl_digest
-      id: openssl
-      continue-on-error: true
+      if: ${{ ! fromJSON(env.WINDOWS_MATRIX).dry-run }}
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
-        pattern: windows-dependency-openssl-${{ github.run_attempt }}-${{ steps.keys.outputs.openssl_digest }}
+        name: windows-dependency-openssl-${{ github.run_id }}-${{ steps.keys.outputs.openssl_digest }}
         path: build/${{ steps.keys.outputs.openssl_digest }}
-        merge-multiple: true
+        digest-mismatch: error
 
     - name: Download libffi
-      if: steps.keys.outputs.libffi_digest
-      id: libffi
-      continue-on-error: true
+      if: ${{ ! fromJSON(env.WINDOWS_MATRIX).dry-run }}
       uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
       with:
-        pattern: windows-dependency-libffi-${{ github.run_attempt }}-${{ steps.keys.outputs.libffi_digest }}
+        name: windows-dependency-libffi-${{ github.run_id }}-${{ steps.keys.outputs.libffi_digest }}
         path: build/${{ steps.keys.outputs.libffi_digest }}
-        merge-multiple: true
-
-    - name: Prepare local dependency builds
-      if: ${{ ! fromJSON(env.WINDOWS_MATRIX).dry-run }}
-      env:
-        OPENSSL_ARCHIVE: ${{ steps.keys.outputs.openssl }}
-        LIBFFI_ARCHIVE: ${{ steps.keys.outputs.libffi }}
-        OPENSSL_DOWNLOAD: ${{ steps.openssl.outcome }}
-        LIBFFI_DOWNLOAD: ${{ steps.libffi.outcome }}
-      shell: pwsh
-      run: |
-        # A failed download or digest check can leave a partial archive on disk.
-        if ($env:OPENSSL_DOWNLOAD -ne 'success' -and (Test-Path -LiteralPath "build/$env:OPENSSL_ARCHIVE" -PathType Leaf)) {
-          Remove-Item -LiteralPath "build/$env:OPENSSL_ARCHIVE"
-        }
-        $archive = "build/$env:LIBFFI_ARCHIVE"
-        if ($env:LIBFFI_DOWNLOAD -ne 'success' -and (Test-Path -LiteralPath $archive -PathType Leaf)) {
-          Remove-Item -LiteralPath $archive
-        }
-        if (!(Test-Path -LiteralPath $archive -PathType Leaf)) {
-          ./scripts/install-cygwin.ps1 -Packages autoconf,automake,libtool,make
-        }
+        digest-mismatch: error
 
     - name: Build
       if: ${{ ! fromJSON(env.WINDOWS_MATRIX).dry-run }}

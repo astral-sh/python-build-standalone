@@ -13,7 +13,6 @@
 import argparse
 import json
 import sys
-from collections import Counter
 from dataclasses import dataclass
 from typing import Any
 
@@ -326,8 +325,7 @@ def generate_crate_build_matrix_entries(
 class BuildNode:
     kind: str
     row: dict[str, str]
-    required: tuple[str, ...] = ()
-    optional: tuple[str, ...] = ()
+    dependencies: tuple[str, ...] = ()
     variant: str = ""
 
 
@@ -372,25 +370,20 @@ def generate_windows_graph(
         if openssl_variant not in variants["openssl"]:
             raise ValueError(f"Unknown Windows OpenSSL variant: {openssl_variant}")
         libffi_variant = prepare_versions.get(python, python).replace(".", "_")
-        optional = []
+        dependencies = [row["crate_artifact_name"]]
         for dependency, variant in (
             ("openssl", openssl_variant),
             ("libffi", libffi_variant),
         ):
             name = f"{dependency}-{group}-{variant}"
-            optional.append(name)
+            dependencies.append(name)
             if name not in nodes:
                 nodes[name] = BuildNode(
                     dependency, {**row, "dependency": dependency}, variant=variant
                 )
 
         name = f"cpython-{group}-{python}-{row['build_options']}"
-        nodes[name] = BuildNode(
-            "cpython",
-            row,
-            required=(row["crate_artifact_name"],),
-            optional=tuple(optional),
-        )
+        nodes[name] = BuildNode("cpython", row, dependencies=tuple(dependencies))
     return nodes
 
 
@@ -398,36 +391,25 @@ def generate_windows_jobs(
     nodes: dict[str, BuildNode],
 ) -> tuple[dict[str, list[dict[str, str]]], dict[str, dict[str, Any]]]:
     """Keep producers independent and combine CPython nodes with identical edges."""
-    # Single consumers build locally. Count across matrices, not within them.
-    consumers = Counter(
-        dep
-        for node in nodes.values()
-        if not node.row.get("dry-run")
-        for dep in node.optional
-    )
     jobs: dict[str, list[dict[str, str]]] = {}
     graph = {}
     matrices = {}
     for name, node in nodes.items():
         if node.kind == "cpython":
-            edges = (node.required, node.optional)
+            edges = node.dependencies
             if edges not in matrices:
                 # Preserve existing check names regardless of which rows were selected.
-                variants = "-".join(nodes[dep].variant for dep in node.optional)
+                variants = "-".join(
+                    nodes[dep].variant for dep in edges if nodes[dep].variant
+                )
                 matrix = f"build-{windows_toolchain_id(node.row)}-{variants}"
                 if matrix in graph:
                     raise ValueError(f"Conflicting dependencies for {matrix}")
                 matrices[edges] = matrix
             name = matrices[edges]
 
-        # Keep the edges even when a singleton or dry run skips the producer.
-        graph[name] = {
-            "kind": node.kind,
-            "required": node.required,
-            "optional": node.optional,
-        }
-        if node.kind in ("crate", "cpython") or consumers[name] > 1:
-            jobs.setdefault(name, []).append(node.row)
+        graph[name] = {"kind": node.kind, "dependencies": node.dependencies}
+        jobs.setdefault(name, []).append(node.row)
     return jobs, graph
 
 

@@ -57,7 +57,6 @@ jobs:
   openssl-i686-v143-uplink:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-i686-v143-uplink[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -66,13 +65,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).openssl-i686-v143-uplink }}
     steps:
       - uses: $/.github/actions/windows-openssl
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   libffi-i686-v143-3_11:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).libffi-i686-v143-3_11[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -81,15 +80,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).libffi-i686-v143-3_11 }}
     steps:
       - uses: $/.github/actions/windows-libffi
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   build-i686-v143-uplink-3_11:
     needs: [generate-matrix, crate-windows-x86_64, openssl-i686-v143-uplink, libffi-i686-v143-3_11]
-    if: >-
-      ${{ !cancelled() && needs.generate-matrix.result == 'success' &&
-          needs.crate-windows-x86_64.result == 'success' &&
-          fromJSON(needs.generate-matrix.outputs.plan).build-i686-v143-uplink-3_11[0] != null }}
+    if: fromJSON(needs.generate-matrix.outputs.plan).build-i686-v143-uplink-3_11[0] != null
     timeout-minutes: 90
     permissions:
       id-token: write
@@ -108,7 +105,6 @@ jobs:
   openssl-i686-v143-standard:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-i686-v143-standard[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -117,13 +113,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).openssl-i686-v143-standard }}
     steps:
       - uses: $/.github/actions/windows-openssl
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   libffi-i686-v143-3_12:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).libffi-i686-v143-3_12[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -132,15 +128,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).libffi-i686-v143-3_12 }}
     steps:
       - uses: $/.github/actions/windows-libffi
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   build-i686-v143-standard-3_12:
     needs: [generate-matrix, crate-windows-x86_64, openssl-i686-v143-standard, libffi-i686-v143-3_12]
-    if: >-
-      ${{ !cancelled() && needs.generate-matrix.result == 'success' &&
-          needs.crate-windows-x86_64.result == 'success' &&
-          fromJSON(needs.generate-matrix.outputs.plan).build-i686-v143-standard-3_12[0] != null }}
+    if: fromJSON(needs.generate-matrix.outputs.plan).build-i686-v143-standard-3_12[0] != null
     timeout-minutes: 90
     permissions:
       id-token: write
@@ -159,7 +153,6 @@ jobs:
   openssl-x86_64-v143-uplink:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-x86_64-v143-uplink[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -168,13 +161,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).openssl-x86_64-v143-uplink }}
     steps:
       - uses: $/.github/actions/windows-openssl
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   libffi-x86_64-v143-3_11:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).libffi-x86_64-v143-3_11[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -183,15 +176,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).libffi-x86_64-v143-3_11 }}
     steps:
       - uses: $/.github/actions/windows-libffi
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   build-x86_64-v143-uplink-3_11:
     needs: [generate-matrix, crate-windows-x86_64, openssl-x86_64-v143-uplink, libffi-x86_64-v143-3_11]
-    if: >-
-      ${{ !cancelled() && needs.generate-matrix.result == 'success' &&
-          needs.crate-windows-x86_64.result == 'success' &&
-          fromJSON(needs.generate-matrix.outputs.plan).build-x86_64-v143-uplink-3_11[0] != null }}
+    if: fromJSON(needs.generate-matrix.outputs.plan).build-x86_64-v143-uplink-3_11[0] != null
     timeout-minutes: 90
     permissions:
       id-token: write
@@ -210,7 +201,6 @@ jobs:
   openssl-x86_64-v143-standard:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-x86_64-v143-standard[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -219,13 +209,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).openssl-x86_64-v143-standard }}
     steps:
       - uses: $/.github/actions/windows-openssl
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   libffi-x86_64-v143-3_12:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).libffi-x86_64-v143-3_12[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -234,15 +224,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).libffi-x86_64-v143-3_12 }}
     steps:
       - uses: $/.github/actions/windows-libffi
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   build-x86_64-v143-standard-3_12:
     needs: [generate-matrix, crate-windows-x86_64, openssl-x86_64-v143-standard, libffi-x86_64-v143-3_12]
-    if: >-
-      ${{ !cancelled() && needs.generate-matrix.result == 'success' &&
-          needs.crate-windows-x86_64.result == 'success' &&
-          fromJSON(needs.generate-matrix.outputs.plan).build-x86_64-v143-standard-3_12[0] != null }}
+    if: fromJSON(needs.generate-matrix.outputs.plan).build-x86_64-v143-standard-3_12[0] != null
     timeout-minutes: 90
     permissions:
       id-token: write
@@ -261,7 +249,6 @@ jobs:
   openssl-x86_64-v145-standard:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-x86_64-v145-standard[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -270,13 +257,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).openssl-x86_64-v145-standard }}
     steps:
       - uses: $/.github/actions/windows-openssl
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   libffi-x86_64-v145-3_12:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).libffi-x86_64-v145-3_12[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -285,15 +272,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).libffi-x86_64-v145-3_12 }}
     steps:
       - uses: $/.github/actions/windows-libffi
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   build-x86_64-v145-standard-3_12:
     needs: [generate-matrix, crate-windows-x86_64, openssl-x86_64-v145-standard, libffi-x86_64-v145-3_12]
-    if: >-
-      ${{ !cancelled() && needs.generate-matrix.result == 'success' &&
-          needs.crate-windows-x86_64.result == 'success' &&
-          fromJSON(needs.generate-matrix.outputs.plan).build-x86_64-v145-standard-3_12[0] != null }}
+    if: fromJSON(needs.generate-matrix.outputs.plan).build-x86_64-v145-standard-3_12[0] != null
     timeout-minutes: 90
     permissions:
       id-token: write
@@ -312,7 +297,6 @@ jobs:
   openssl-aarch64-v143-uplink:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-aarch64-v143-uplink[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -321,13 +305,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).openssl-aarch64-v143-uplink }}
     steps:
       - uses: $/.github/actions/windows-openssl
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   libffi-aarch64-v143-3_11:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).libffi-aarch64-v143-3_11[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -336,15 +320,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).libffi-aarch64-v143-3_11 }}
     steps:
       - uses: $/.github/actions/windows-libffi
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   build-aarch64-v143-uplink-3_11:
     needs: [generate-matrix, crate-windows-aarch64, openssl-aarch64-v143-uplink, libffi-aarch64-v143-3_11]
-    if: >-
-      ${{ !cancelled() && needs.generate-matrix.result == 'success' &&
-          needs.crate-windows-aarch64.result == 'success' &&
-          fromJSON(needs.generate-matrix.outputs.plan).build-aarch64-v143-uplink-3_11[0] != null }}
+    if: fromJSON(needs.generate-matrix.outputs.plan).build-aarch64-v143-uplink-3_11[0] != null
     timeout-minutes: 90
     permissions:
       id-token: write
@@ -363,7 +345,6 @@ jobs:
   openssl-aarch64-v143-standard:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).openssl-aarch64-v143-standard[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -372,13 +353,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).openssl-aarch64-v143-standard }}
     steps:
       - uses: $/.github/actions/windows-openssl
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   libffi-aarch64-v143-3_12:
     needs: generate-matrix
     if: fromJSON(needs.generate-matrix.outputs.plan).libffi-aarch64-v143-3_12[0] != null
-    continue-on-error: true
     name: ${{ matrix.dependency }} / ${{ matrix.target_triple }} / ${{ matrix.python }}
     runs-on: ${{ matrix.runner }}
     strategy:
@@ -387,15 +368,13 @@ jobs:
         include: ${{ fromJSON(needs.generate-matrix.outputs.plan).libffi-aarch64-v143-3_12 }}
     steps:
       - uses: $/.github/actions/windows-libffi
+        if: ${{ ! matrix.dry-run }}
         env:
           WINDOWS_MATRIX: ${{ toJSON(matrix) }}
 
   build-aarch64-v143-standard-3_12:
     needs: [generate-matrix, crate-windows-aarch64, openssl-aarch64-v143-standard, libffi-aarch64-v143-3_12]
-    if: >-
-      ${{ !cancelled() && needs.generate-matrix.result == 'success' &&
-          needs.crate-windows-aarch64.result == 'success' &&
-          fromJSON(needs.generate-matrix.outputs.plan).build-aarch64-v143-standard-3_12[0] != null }}
+    if: fromJSON(needs.generate-matrix.outputs.plan).build-aarch64-v143-standard-3_12[0] != null
     timeout-minutes: 90
     permissions:
       id-token: write

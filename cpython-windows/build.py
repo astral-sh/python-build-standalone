@@ -1820,9 +1820,8 @@ def dependency_archive(
     scripts = [SUPPORT / "build.py", ROOT / "pythonbuild" / "utils.py"]
     ci = env.get("GITHUB_ACTIONS") == "true"
     if ci:
-        # Reruns keep the run ID. Never reuse an archive from an earlier attempt.
+        # A rerun can reuse a previous attempt, but never a different workflow run.
         inputs["run_id"] = env["GITHUB_RUN_ID"]
-        inputs["run_attempt"] = env["GITHUB_RUN_ATTEMPT"]
         scripts.append(ROOT / ".github" / "workflows" / "windows.yml")
         scripts.append(ROOT / "scripts" / "build-windows.ps1")
         inputs["actions"] = {

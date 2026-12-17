@@ -44,8 +44,7 @@ DIST = ROOT / "dist"
 SUPPORT = ROOT / "cpython-windows"
 STDLIB_TEST_ANNOTATIONS = ROOT / "stdlib-test-annotations.yml"
 
-with (SUPPORT / "dependency-variants.json").open() as f:
-    WINDOWS_VARIANTS = json.load(f)
+OPENSSL_ENTRY = "openssl-3.5"
 
 TARGET_ARCHITECTURES = {
     "i686-pc-windows-msvc": "x86",
@@ -574,10 +573,9 @@ def run_msbuild(
     exec_and_log(args, str(pcbuild_path), os.environ)
 
 
-def openssl_recipe(python: str) -> dict:
-    by_python = WINDOWS_VARIANTS["openssl_by_python"]
-    name = by_python.get(python.removeprefix("cpython-"), by_python["default"])
-    return WINDOWS_VARIANTS["openssl"][name]
+def openssl_with_uplink(python: str) -> bool:
+    # Keep this in sync with the OpenSSL variant in generate_windows_graph() in ci-matrix.py.
+    return python == "cpython-3.11"
 
 
 def build_openssl_for_arch(
@@ -758,13 +756,19 @@ def build_openssl(
             create_tar_from_directory(fh, install)
 
 
+# The reviewed scripts differ only in the default ARM32 selection and
+# Cygwin installer. We specify the architecture and supply Cygwin ourselves.
+LIBFFI_PREPARE_HASHES = {
+    "ee2ce6baaa441f01907806376f25c5affdec0fe26707978d423d0c2203a61139",
+    "617b434a4f79bef8934a0d5613c88ff859a2f95dba13b4521d3ba317cbdbeb19",
+}
+
+
 def check_libffi_script(python: str, script: pathlib.Path) -> None:
-    # The reviewed scripts differ only in the default ARM32 selection and
-    # Cygwin installer. We specify the architecture and supply Cygwin ourselves.
     digest = hash_path(script)
-    if digest not in WINDOWS_VARIANTS["libffi_prepare_scripts"]:
+    if digest not in LIBFFI_PREPARE_HASHES:
         raise ValueError(
-            f"Unreviewed {python} prepare_libffi.bat ({digest}); review dependency-variants.json"
+            f"Unreviewed {python} prepare_libffi.bat ({digest}); review LIBFFI_PREPARE_HASHES"
         )
 
 
@@ -1803,13 +1807,12 @@ def dependency_archives(args: argparse.Namespace) -> dict[str, pathlib.Path]:
         }
 
     # Preserve the existing local archive names and reuse behavior.
-    recipe = openssl_recipe(args.python)
-    uplink = "uplink" if recipe["uplink"] else "no-uplink"
+    uplink = "uplink" if openssl_with_uplink(args.python) else "no-uplink"
     compiler = f"{args.platform_toolset}-{args.vc_tools_version}"
     return {
         "openssl": BUILD
         / (
-            f"{recipe['source']}-{args.target_triple}-{args.options}-{uplink}-{compiler}.tar"
+            f"{OPENSSL_ENTRY}-{args.target_triple}-{args.options}-{uplink}-{compiler}.tar"
         ),
         "libffi": BUILD
         / (
@@ -1832,14 +1835,13 @@ def ensure_dependency(dependency: str, archive: pathlib.Path, args: argparse.Nam
     with tempfile.TemporaryDirectory(dir=archive.parent) as td:
         tmp = pathlib.Path(td) / archive.name
         if dependency == "openssl":
-            recipe = openssl_recipe(args.python)
             perl_path = fetch_strawberry_perl() / "perl" / "bin" / "perl.exe"
             build_openssl(
-                recipe["source"],
+                OPENSSL_ENTRY,
                 perl_path,
                 arch,
                 tmp,
-                with_uplink=recipe["uplink"],
+                with_uplink=openssl_with_uplink(args.python),
             )
         else:
             build_libffi(
@@ -1965,7 +1967,7 @@ def main() -> None:
             windows_sdk_version=args.windows_sdk_version,
             openssl_archive=archives["openssl"],
             libffi_archive=archives["libffi"],
-            openssl_entry=openssl_recipe(args.python)["source"],
+            openssl_entry=OPENSSL_ENTRY,
             check_libffi_variant=args.dependency_dir is not None,
         )
 

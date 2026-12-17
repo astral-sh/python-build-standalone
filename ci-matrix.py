@@ -337,7 +337,6 @@ def windows_toolchain_id(row: dict[str, str]) -> str:
 def generate_windows_graph(
     python_entries: list[dict[str, str]],
     crate_entries: list[dict[str, str]],
-    variants: dict[str, Any],
 ) -> dict[str, BuildNode]:
     """Resolve each selected build's dependencies before grouping any rows."""
     # Crate rows originate in a set. Keep the workflow order deterministic.
@@ -345,7 +344,6 @@ def generate_windows_graph(
         row["crate_artifact_name"]: BuildNode("crate", row)
         for row in sorted(crate_entries, key=lambda row: row["crate_artifact_name"])
     }
-    openssl_by_python = variants["openssl_by_python"]
     toolchains = {}
     for row in python_entries:
         group = windows_toolchain_id(row)
@@ -359,9 +357,8 @@ def generate_windows_graph(
             raise ValueError(f"Windows job group {group} contains multiple toolchains")
 
         python = row["python"]
-        openssl_variant = openssl_by_python.get(python, openssl_by_python["default"])
-        if openssl_variant not in variants["openssl"]:
-            raise ValueError(f"Unknown Windows OpenSSL variant: {openssl_variant}")
+        # Keep this in sync with openssl_with_uplink() in cpython-windows/build.py.
+        openssl_variant = "uplink" if python == "3.11" else "standard"
         dependencies = [row["crate_artifact_name"]]
         artifacts = {}
         for dependency, name in (
@@ -764,9 +761,7 @@ def main() -> None:
             args.platform,
         )
         if args.matrix_type == "windows-jobs":
-            with open("cpython-windows/dependency-variants.json") as f:
-                variants = json.load(f)
-            nodes = generate_windows_graph(python_entries, crate_entries, variants)
+            nodes = generate_windows_graph(python_entries, crate_entries)
             jobs, graph = generate_windows_jobs(nodes)
             result = {"windows-jobs": jobs, "windows-graph": graph}
         else:

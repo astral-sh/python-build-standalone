@@ -157,16 +157,15 @@ class DependencyTests(unittest.TestCase):
 
     def test_shared_libffi_script_allowlist(self):
         script = self.root / "prepare_libffi.bat"
-        reviewed = build.WINDOWS_VARIANTS["libffi_prepare_scripts"]
-        self.assertEqual(len(set(reviewed)), 2)
-        for digest in reviewed:
+        self.assertEqual(len(build.LIBFFI_PREPARE_HASHES), 2)
+        for digest in build.LIBFFI_PREPARE_HASHES:
             with mock.patch.object(build, "hash_path", return_value=digest):
                 build.check_libffi_script("cpython-3.11", script)
                 build.check_libffi_script("cpython-3.16", script)
 
         script.write_bytes(b"changed")
         for python in ("cpython-3.11", "cpython-3.16", "cpython-3.17"):
-            with self.assertRaisesRegex(ValueError, "dependency-variants.json"):
+            with self.assertRaisesRegex(ValueError, "LIBFFI_PREPARE_HASHES"):
                 build.check_libffi_script(python, script)
 
     def test_failure_does_not_publish_partial_archive(self):
@@ -312,7 +311,7 @@ class MatrixTests(unittest.TestCase):
             groups.add((crate, ssl, ffi))
             for row in rows:
                 self.assertEqual(crate, row["crate_artifact_name"])
-                uplink = row["python"] == "3.11"
+                uplink = build.openssl_with_uplink(f"cpython-{row['python']}")
                 self.assertTrue(ssl.endswith("-uplink" if uplink else "-standard"))
                 arch = row["target_triple"].removesuffix("-pc-windows-msvc")
                 self.assertEqual(ffi, f"libffi-{arch}-{row['platform_toolset']}")
@@ -456,7 +455,6 @@ class MatrixTests(unittest.TestCase):
                 "ci-defaults.yaml",
                 "ci-runners.yaml",
                 "ci-targets.yaml",
-                "cpython-windows/dependency-variants.json",
             ):
                 (root / name).parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(ROOT / name, root / name)

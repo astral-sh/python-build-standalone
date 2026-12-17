@@ -390,19 +390,13 @@ def generate_windows_jobs(
     """Keep producers independent and combine CPython nodes with identical edges."""
     jobs: dict[str, list[dict[str, str]]] = {}
     graph = {}
-    matrices = {}
     for name, node in nodes.items():
         if node.kind == "cpython":
-            edges = node.dependencies
-            if edges not in matrices:
-                # Preserve existing check names regardless of which rows were selected.
-                matrix = f"build-{windows_toolchain_id(node.row)}-{node.variant}"
-                if matrix in graph:
-                    raise ValueError(f"Conflicting dependencies for {matrix}")
-                matrices[edges] = matrix
-            name = matrices[edges]
+            name = f"build-{windows_toolchain_id(node.row)}-{node.variant}"
 
-        graph[name] = {"kind": node.kind, "dependencies": node.dependencies}
+        job = {"kind": node.kind, "dependencies": node.dependencies}
+        if graph.setdefault(name, job) != job:
+            raise ValueError(f"Conflicting dependencies for {name}")
         jobs.setdefault(name, []).append(node.row)
     return jobs, graph
 

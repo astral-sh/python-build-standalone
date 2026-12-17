@@ -1823,8 +1823,7 @@ def dependency_archive(
         # Reruns keep the run ID. Never reuse an archive from an earlier attempt.
         inputs["run_id"] = env["GITHUB_RUN_ID"]
         inputs["run_attempt"] = env["GITHUB_RUN_ATTEMPT"]
-        workflows = ROOT / ".github" / "workflows"
-        scripts.extend(workflows / name for name in ("windows.yml", "windows-jobs.yml"))
+        scripts.append(ROOT / ".github" / "workflows" / "windows.yml")
     prefix = dependency
     if dependency == "openssl":
         recipe = openssl_recipe(args.python)

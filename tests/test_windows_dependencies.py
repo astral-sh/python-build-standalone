@@ -20,6 +20,7 @@ from unittest import mock
 import astral_yaml
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+WORKFLOW = ROOT / ".github/workflows/windows.yml"
 spec = importlib.util.spec_from_file_location(
     "windows_build", ROOT / "cpython-windows" / "build.py"
 )
@@ -224,16 +225,12 @@ class DependencyTests(unittest.TestCase):
 
         for dependency in ("openssl", "libffi"):
             original = self.archive(dependency)
-            for workflow in ("windows.yml", "windows-jobs.yml"):
-                path = ROOT / ".github/workflows" / workflow
-                with mock.patch.object(
-                    build,
-                    "hash_path",
-                    side_effect=lambda p, changed=path: (
-                        "0" * 64 if p == changed else hash_path(p)
-                    ),
-                ):
-                    self.assertNotEqual(original, self.archive(dependency))
+            with mock.patch.object(
+                build,
+                "hash_path",
+                side_effect=lambda p: "0" * 64 if p == WORKFLOW else hash_path(p),
+            ):
+                self.assertNotEqual(original, self.archive(dependency))
 
     def test_produce_restore_and_fallback(self):
         # Use the real CLI, fingerprints, archive format and extraction.
@@ -490,10 +487,9 @@ class MatrixTests(unittest.TestCase):
         )
 
     def test_dependency_artifacts(self):
-        workflow = ROOT / ".github/workflows/windows-jobs.yml"
-        jobs = astral_yaml.loads(workflow.read_text())["jobs"]
-        producer = jobs["dependency"]["steps"]
-        consumer = jobs["build"]["steps"]
+        jobs = astral_yaml.loads(WORKFLOW.read_text())["jobs"]
+        producer = jobs["openssl-x86_64-v145-standard"]["steps"]
+        consumer = jobs["build-x86_64-v145-standard-3_12"]["steps"]
         self.assertFalse(
             any(
                 step.get("uses", "").startswith("actions/cache@")
@@ -521,48 +517,59 @@ class MatrixTests(unittest.TestCase):
             self.assertIn(f"steps.keys.outputs.{dep}_digest", expected)
             self.assertEqual(step["with"]["pattern"], expected)
 
-    def test_windows_workflows(self):
+    def test_windows_workflow(self):
         subprocess.run(
             [sys.executable, "scripts/generate-windows-workflow.py", "--check"],
             cwd=ROOT,
             check=True,
         )
-        workflows = ROOT / ".github/workflows"
-        recipes = astral_yaml.loads((workflows / "windows-jobs.yml").read_text())
-        self.assertEqual(set(recipes["jobs"]), {"plan", "crate", "dependency", "build"})
-        for task, recipe in recipes["jobs"].items():
-            self.assertEqual(recipe["if"], f"inputs.task == '{task}'")
-            if task != "build":
-                self.assertEqual(recipe["permissions"], {})
+        source = WORKFLOW.read_text()
+        header, generated = source.split("  # BEGIN GENERATED JOBS\n")
+        self.assertNotIn("uses:", generated)
+        templates = {
+            "crate": "crate-windows-x86_64",
+            "dependency": "openssl-x86_64-v145-standard",
+            "build": "build-x86_64-v145-standard-3_12",
+        }
         self.assertEqual(
-            recipes["on"]["workflow_call"]["outputs"]["plan"]["value"],
-            "${{ jobs.plan.outputs.plan }}",
+            set(astral_yaml.loads(header)["jobs"]),
+            {"generate-matrix", *templates.values()},
         )
-        dag = astral_yaml.loads((workflows / "windows.yml").read_text())
+        dag = astral_yaml.loads(source)
         self.assertEqual(dag["permissions"], {})
         workflow = dag["jobs"]
-        self.assertEqual(workflow["generate-matrix"]["with"], {"task": "plan"})
-        for job in workflow.values():
-            self.assertEqual(job["uses"], "$/.github/workflows/windows-jobs.yml")
+        self.assertEqual(
+            workflow["generate-matrix"]["outputs"]["plan"],
+            "${{ steps.set-matrix.outputs.plan }}",
+        )
         graph = self.matrix("ci:all-targets")["windows-graph"]
         self.assertEqual(set(workflow), {"generate-matrix", *graph})
         for name, needs in graph.items():
             job = workflow[name]
             selector = f"fromJSON(needs.generate-matrix.outputs.plan).{name}"
-            self.assertEqual(job["with"]["rows"], "${{ toJSON(" + selector + ") }}")
+            self.assertEqual(
+                job["strategy"]["matrix"]["include"], "${{ " + selector + " }}"
+            )
             self.assertIn(f"{selector}[0] != null", job["if"])
-            if not needs:
+            self.assertEqual(job["runs-on"], "${{ matrix.runner }}")
+            if needs:
+                worker = "build"
+                self.assertEqual(job["needs"], ["generate-matrix", *needs])
+                self.assertEqual(
+                    job["permissions"], {"id-token": "write", "attestations": "write"}
+                )
+                self.assertIn(f"needs.{needs[0]}.result == 'success'", job["if"])
+                self.assertIn("!cancelled()", job["if"])
+            else:
+                worker = "crate" if name.startswith("crate-") else "dependency"
                 self.assertEqual(job["needs"], "generate-matrix")
                 self.assertNotIn("permissions", job)
-                self.assertEqual(
-                    job["with"]["task"],
-                    "crate" if name.startswith("crate-") else "dependency",
-                )
-                continue
-            self.assertEqual(job["needs"], ["generate-matrix", *needs])
-            self.assertEqual(job["with"]["task"], "build")
+            template = workflow[templates[worker]]
+            self.assertEqual(job["steps"], template["steps"])
+            self.assertEqual(job.get("env"), template.get("env"))
+            self.assertEqual(job["name"], template["name"])
             self.assertEqual(
-                job["permissions"], {"id-token": "write", "attestations": "write"}
+                job.get("continue-on-error", False), worker == "dependency"
             )
-            self.assertIn(f"needs.{needs[0]}.result == 'success'", job["if"])
-            self.assertIn("!cancelled()", job["if"])
+            if worker != "crate":
+                self.assertFalse(job["strategy"]["fail-fast"])

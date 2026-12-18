@@ -268,11 +268,13 @@ jobs:
           head -c 1000 dist/versions.ndjson
 
       - name: Publish versions
-        uses: astral-sh/github-actions/publish-versions@c03ad1975e4d8e06cc4ee66a1eed4ccc71f7dc64 # astral-sh/github-actions#65
+        uses: astral-sh/github-actions/publish-versions@61a7f7c2c67db3b060739cb6276e7c5206375935 # astral-sh/github-actions#65
         with:
           project: python-build-standalone
           release: ${{ inputs.tag }}
           metadata-file: dist/versions.ndjson
+          title: Update python-build-standalone versions for ${{ inputs.tag }}
+          commit-message: Update python-build-standalone to ${{ inputs.tag }}
           sts-api-url: ${{ secrets.RELEASES_STS_API_URL }}
           merge-mode: admin-squash
 

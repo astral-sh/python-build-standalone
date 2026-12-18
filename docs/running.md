@@ -297,8 +297,14 @@ libraries:
 - libutil.so.1
 - librt.so.1
 - libm.so.6
+- libgcc_s.so.1 (depends on the Python version, target, and build)
 - libc.so.6
 - ld-linux-x86-64.so.2
+
+Some builds, including CPython 3.15.3 for AArch64 GNU/Linux in the 20261215
+release, need the system to provide `libgcc_s.so.1`. If the dynamic loader reports
+that it cannot find this library, install your distribution's GCC runtime
+package.
 
 On Python 3.12 and earlier, the deprecated `crypt` module additionally
 requires `libcrypt.so.1`.

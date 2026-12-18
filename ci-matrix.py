@@ -13,6 +13,7 @@
 import argparse
 import json
 import sys
+from dataclasses import dataclass
 from typing import Any
 
 import astral_yaml
@@ -320,6 +321,90 @@ def generate_crate_build_matrix_entries(
     ]
 
 
+@dataclass
+class BuildNode:
+    kind: str
+    row: dict[str, str]
+    dependencies: tuple[str, ...] = ()
+    variant: str = ""
+
+
+def windows_toolchain_id(row: dict[str, str]) -> str:
+    target = row["target_triple"].removesuffix("-pc-windows-msvc")
+    return f"{target}-{row['platform_toolset']}"
+
+
+def generate_windows_graph(
+    python_entries: list[dict[str, str]],
+    crate_entries: list[dict[str, str]],
+) -> dict[str, BuildNode]:
+    """Resolve each selected build's dependencies before grouping any rows."""
+    # Crate rows originate in a set. Keep the workflow order deterministic.
+    nodes = {
+        row["crate_artifact_name"]: BuildNode("crate", row)
+        for row in sorted(crate_entries, key=lambda row: row["crate_artifact_name"])
+    }
+    toolchains = {}
+    for row in python_entries:
+        group = windows_toolchain_id(row)
+        toolchain = (
+            row["target_triple"],
+            row["runner"],
+            row["vs_version"],
+            row["vc_tools_version"],
+        )
+        if toolchains.setdefault(group, toolchain) != toolchain:
+            raise ValueError(f"Windows job group {group} contains multiple toolchains")
+
+        python = row["python"]
+        # Keep this in sync with openssl_with_uplink() in cpython-windows/build.py.
+        openssl_variant = "uplink" if python == "3.11" else "standard"
+        dependencies = [row["crate_artifact_name"]]
+        artifacts = {}
+        for dependency, name in (
+            ("openssl", f"openssl-{group}-{openssl_variant}"),
+            ("libffi", f"libffi-{group}"),
+        ):
+            dependencies.append(name)
+            field = f"{dependency}_artifact_name"
+            artifacts[field] = f"windows-dependency-{name}"
+            if name not in nodes:
+                nodes[name] = BuildNode(
+                    dependency,
+                    {
+                        **row,
+                        field: artifacts[field],
+                        "display_name": name.replace("-", " / "),
+                    },
+                )
+
+        name = f"cpython-{group}-{python}-{row['build_options']}"
+        nodes[name] = BuildNode(
+            "cpython",
+            {**row, **artifacts},
+            dependencies=tuple(dependencies),
+            variant=openssl_variant,
+        )
+    return nodes
+
+
+def generate_windows_jobs(
+    nodes: dict[str, BuildNode],
+) -> tuple[dict[str, list[dict[str, str]]], dict[str, dict[str, Any]]]:
+    """Keep producers independent and combine CPython nodes with identical edges."""
+    jobs: dict[str, list[dict[str, str]]] = {}
+    graph = {}
+    for name, node in nodes.items():
+        if node.kind == "cpython":
+            name = f"build-{windows_toolchain_id(node.row)}-{node.variant}"
+
+        job = {"kind": node.kind, "dependencies": node.dependencies}
+        if graph.setdefault(name, job) != job:
+            raise ValueError(f"Conflicting dependencies for {name}")
+        jobs.setdefault(name, []).append(node.row)
+    return jobs, graph
+
+
 def generate_python_build_matrix_entries(
     config: dict[str, Any],
     runners: dict[str, Any],
@@ -543,7 +628,7 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument(
         "--matrix-type",
-        choices=["python-build", "docker-build", "crate-build", "all"],
+        choices=["python-build", "docker-build", "crate-build", "windows-jobs", "all"],
         default="all",
         help="Which matrix types to generate (default: all)",
     )
@@ -552,6 +637,10 @@ def parse_args() -> argparse.Namespace:
 
 def main() -> None:
     args = parse_args()
+    if args.matrix_type == "windows-jobs":
+        if args.platform not in (None, "windows"):
+            sys.exit("--matrix-type windows-jobs requires --platform windows")
+        args.platform = "windows"
     labels = parse_labels(args.labels)
 
     with open(CI_TARGETS_YAML) as f:
@@ -586,6 +675,8 @@ def main() -> None:
             result["docker-build"] = {"include": []}
         if args.matrix_type in ["crate-build", "all"]:
             result["crate-build"] = {"include": []}
+        if args.matrix_type == "windows-jobs":
+            result = {"windows-jobs": {}, "windows-graph": {}}
         print(json.dumps(result))
         return
 
@@ -658,8 +749,8 @@ def main() -> None:
             )
             result["docker-build"] = {"include": docker_entries}
 
-    # Generate crate-build matrix if requested
-    if args.matrix_type in ["crate-build", "all"]:
+    # Windows jobs depend on the matching host's pythonbuild executable.
+    if args.matrix_type in ["crate-build", "windows-jobs", "all"]:
         crate_entries = generate_crate_build_matrix_entries(
             python_entries,
             runners,
@@ -667,7 +758,12 @@ def main() -> None:
             args.force_crate_build,
             args.platform,
         )
-        result["crate-build"] = {"include": crate_entries}
+        if args.matrix_type == "windows-jobs":
+            nodes = generate_windows_graph(python_entries, crate_entries)
+            jobs, graph = generate_windows_jobs(nodes)
+            result = {"windows-jobs": jobs, "windows-graph": graph}
+        else:
+            result["crate-build"] = {"include": crate_entries}
 
     print(json.dumps(result))
 

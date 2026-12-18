@@ -387,23 +387,13 @@ class MatrixTests(unittest.TestCase):
         dag = astral_yaml.loads(WORKFLOW.read_text())
         self.assertEqual(dag["permissions"], {})
         workflow = dag["jobs"]
-        self.assertEqual(
-            workflow["openssl-x86_64-v143-standard"]["name"],
-            "openssl / x86_64 / v143 / standard",
-        )
-        self.assertEqual(
-            workflow["openssl-i686-v143-uplink"]["name"],
-            "openssl / i686 / v143 / uplink",
-        )
-        self.assertEqual(
-            workflow["libffi-aarch64-v143"]["name"], "libffi / aarch64 / v143"
-        )
         planner = workflow["generate-matrix"]
         (plan,) = planner["steps"]
         self.assertEqual(plan["uses"], "$/.github/actions/windows-plan")
         self.assertEqual(planner["outputs"]["plan"], "${{ steps.plan.outputs.plan }}")
         self.assertEqual(plan["id"], "plan")
-        graph = self.matrix("ci:all-targets")["windows-graph"]
+        plan = self.matrix("ci:all-targets")
+        graph = plan["windows-graph"]
         self.assertEqual(set(workflow), {"generate-matrix", *graph})
         for name, spec in graph.items():
             task = spec["kind"]
@@ -432,6 +422,9 @@ class MatrixTests(unittest.TestCase):
             self.assertNotIn("continue-on-error", job)
             if task in ("openssl", "libffi"):
                 self.assertEqual(execute["if"], "${{ ! matrix.dry-run }}")
+                self.assertEqual(job["name"], "${{ matrix.display_name }}")
+                (row,) = plan["windows-jobs"][name]
+                self.assertEqual(row["display_name"].replace(" / ", "-"), name)
             if task != "crate":
                 self.assertFalse(job["strategy"]["fail-fast"])
 

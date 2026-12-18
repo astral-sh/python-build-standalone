@@ -521,6 +521,19 @@
         ],
         "license_file": "LICENSE.zlib.txt"
     },
+    "zlib-ng": {
+        "url": "https://github.com/zlib-ng/zlib-ng/archive/refs/tags/2.3.3.tar.gz",
+        "size": 2447397,
+        "sha256": "f9c65aa9c852eb8255b636fd9f07ce1c406f061ec19a2e7d508b318ca0c907d1",
+        "version": "2.3.3",
+        "library_names": [
+            "z"
+        ],
+        "licenses": [
+            "Zlib"
+        ],
+        "license_file": "LICENSE.zlib-ng.txt"
+    },
     "zlib-ng-windows": {
         "url": "https://github.com/python/cpython-source-deps/archive/refs/tags/zlib-ng-2.2.5.tar.gz",
         "size": 2416478,

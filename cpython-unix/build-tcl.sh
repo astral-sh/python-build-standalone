@@ -11,13 +11,32 @@ ROOT=$(pwd)
 # TODO(geofft): This is copied from build-cpython.sh. Really this should
 # be done at the end of the build of each dependency, rather than before
 # the build of each consumer.
-find "${TOOLS_PATH}/deps" -name '*.so*' -exec rm {} \;
+if [[ -d "${TOOLS_PATH}/deps" ]]; then
+    find "${TOOLS_PATH}/deps" -name '*.so*' -exec rm {} \;
+fi
 
 export PATH=${TOOLS_PATH}/${TOOLCHAIN}/bin:${TOOLS_PATH}/host/bin:$PATH
 export PKG_CONFIG_PATH=${TOOLS_PATH}/deps/share/pkgconfig:${TOOLS_PATH}/deps/lib/pkgconfig
 
 tar -xf "tcl${TCL_VERSION}-src.tar.gz"
 pushd "tcl${TCL_VERSION}"
+
+# Zipfs uses Tcl's private zlib internals. Include the matching public header
+# explicitly to avoid picking up the bundled dependency's zlib.h.
+if [[ "${PYBUILD_PLATFORM}" = linux_* ]]; then
+    patch -p1 <<'EOF'
+diff --git a/generic/tclZipfs.c b/generic/tclZipfs.c
+--- a/generic/tclZipfs.c
++++ b/generic/tclZipfs.c
+@@ -78,5 +78,5 @@
+
+-#include "zlib.h"
++#include "../compat/zlib/zlib.h"
+ #include "crypt.h"
+ #include "zutil.h"
+ #include "crc32.h"
+EOF
+fi
 
 EXTRA_CONFIGURE=
 

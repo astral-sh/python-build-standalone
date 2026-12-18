@@ -267,74 +267,14 @@ jobs:
           echo "Generated $(wc -l < dist/versions.ndjson) version entries"
           head -c 1000 dist/versions.ndjson
 
-      - name: Set branch name
-        env:
-          TAG: ${{ github.event.inputs.tag }}
-        run: echo "BRANCH_NAME=update-versions-$TAG-$(date +%s)" >> $GITHUB_ENV
-
-      - name: Get versions token
-        id: token
-        uses: astral-sh/github-actions/simple-token-service@61a5a2c7e0df1c0caf46fe5d1e74a4cb8a7205f8 # 2026.11.16.1
+      - name: Publish versions metadata
+        uses: astral-sh/github-actions/publish-release-metadata@15d70b4b99b6e5657c0e5e00356fd2687b0e196b # astral-sh/github-actions#65
         with:
-          exchange-url: ${{ secrets.RELEASES_STS_API_URL }}/exchange
-          audience: ${{ secrets.RELEASES_STS_API_URL }}
-          repository: astral-sh/versions
-          permissions: |
-            contents: write
-            pull_requests: write
-
-      - name: Checkout versions repo
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: astral-sh/versions
-          ref: main
-          path: astral-versions
-          token: ${{ steps.token.outputs.token }}
-          persist-credentials: false
-
-      - name: Update versions
-        run: cat dist/versions.ndjson | uv run astral-versions/scripts/insert-versions.py --name python-build-standalone
-
-      - name: Commit versions
-        env:
-          TAG: ${{ github.event.inputs.tag }}
-        working-directory: astral-versions
-        run: |
-          git config user.name "astral-releases-bot[bot]"
-          git config user.email "328004183+astral-releases-bot[bot]@users.noreply.github.com"
-
-          git checkout -b "$BRANCH_NAME"
-          git add -A
-          git commit -m "Update python-build-standalone to $TAG"
-
-      - name: Create Pull Request
-        env:
-          TAG: ${{ github.event.inputs.tag }}
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-        working-directory: astral-versions
-        run: |
-          pull_request_title="Update python-build-standalone versions for $TAG"
-
-          gh pr list --state open --json title --jq ".[] | select(.title == \"$pull_request_title\") | .number" | \
-            xargs -I {} gh pr close {}
-
-          gh auth setup-git
-          git push origin "$BRANCH_NAME"
-
-          gh pr create --base main --head "$BRANCH_NAME" \
-            --title "$pull_request_title" \
-            --body "Automated versions update for $TAG" \
-            --label "automation"
-
-      - name: Merge Pull Request
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-        working-directory: astral-versions
-        run: |
-          # Wait for PR to be created before merging
-          sleep 10
-          # Use admin to bypass required review
-          gh pr merge --squash --admin "$BRANCH_NAME"
+          project: python-build-standalone
+          release: ${{ inputs.tag }}
+          metadata-file: dist/versions.ndjson
+          sts-api-url: ${{ secrets.RELEASES_STS_API_URL }}
+          merge-mode: admin-squash
 
   publish-docs:
     needs: update-versions

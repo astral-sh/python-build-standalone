@@ -50,7 +50,7 @@ jobs:
 
       - name: Get docs token
         id: token
-        uses: astral-sh/github-actions/simple-token-service@61a5a2c7e0df1c0caf46fe5d1e74a4cb8a7205f8 # 2026.11.16.1
+        uses: astral-sh/github-actions/simple-token-service@15d70b4b99b6e5657c0e5e00356fd2687b0e196b # astral-sh/github-actions#65
         with:
           exchange-url: ${{ secrets.RELEASES_STS_API_URL }}/exchange
           audience: ${{ secrets.RELEASES_STS_API_URL }}
@@ -59,65 +59,13 @@ jobs:
             contents: write
             pull_requests: write
 
-      - name: Checkout docs repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Publish documentation
+        uses: astral-sh/github-actions/publish-docs@15d70b4b99b6e5657c0e5e00356fd2687b0e196b # astral-sh/github-actions#65
         with:
-          repository: astral-sh/docs
-          ref: main
-          path: astral-docs
+          source-directory: site/python-build-standalone
+          destination: site/python-build-standalone
+          publication-key: ${{ env.DOCS_REVISION }}
+          title: Update python-build-standalone documentation
+          body: Automated documentation update from https://github.com/${{ github.repository }}/commit/${{ env.DOCS_REVISION }}.
           token: ${{ steps.token.outputs.token }}
-          persist-credentials: false
-
-      - name: Copy docs
-        run: |
-          mkdir -p astral-docs/site/python-build-standalone
-          rsync --archive --delete site/python-build-standalone/ astral-docs/site/python-build-standalone/
-
-      - name: Commit docs
-        id: commit
-        working-directory: astral-docs
-        run: |
-          git config user.name "astral-releases-bot[bot]"
-          git config user.email "328004183+astral-releases-bot[bot]@users.noreply.github.com"
-
-          branch_name="update-docs-python-build-standalone-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
-          git checkout -b "$branch_name"
-          git add site/python-build-standalone
-          if git diff --cached --quiet; then
-            echo "Documentation is already up to date."
-            echo "changed=false" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-
-          git commit -m "Update python-build-standalone documentation for ${DOCS_REVISION}"
-          echo "changed=true" >> "$GITHUB_OUTPUT"
-          echo "branch_name=$branch_name" >> "$GITHUB_OUTPUT"
-
-      - name: Create pull request
-        if: steps.commit.outputs.changed == 'true'
-        working-directory: astral-docs
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          DOCS_BRANCH: ${{ steps.commit.outputs.branch_name }}
-        run: |
-          gh auth setup-git
-          git push origin "$DOCS_BRANCH"
-          gh pr create \
-            --repo astral-sh/docs \
-            --base main \
-            --head "$DOCS_BRANCH" \
-            --title "Update python-build-standalone documentation" \
-            --body "Automated documentation update from https://github.com/${GITHUB_REPOSITORY}/commit/${DOCS_REVISION}." \
-            --label documentation
-
-      - name: Merge pull request
-        if: steps.commit.outputs.changed == 'true'
-        working-directory: astral-docs
-        env:
-          GH_TOKEN: ${{ steps.token.outputs.token }}
-          DOCS_BRANCH: ${{ steps.commit.outputs.branch_name }}
-        run: |
-          # Wait for PR to be created before merging
-          sleep 10
-          # Use admin to bypass required review
-          gh pr merge --squash --admin "$DOCS_BRANCH"
+          merge-mode: admin-squash

@@ -586,10 +586,7 @@ assert errors == ["main thread is not in main loop"], errors
         self.assertTrue(hasattr(socket, "AF_VSOCK"))
         self.assertEqual(socket.AF_VSOCK, 40)
 
-    @unittest.skipUnless(
-        "-linux-gnu" in os.environ["TARGET_TRIPLE"],
-        "modern kernel UAPI headers are currently enabled for Linux GNU targets",
-    )
+    @unittest.skipUnless(sys.platform == "linux", "Linux-specific syscall")
     def test_os_pidfd_open(self):
         self.assertTrue(hasattr(os, "pidfd_open"))
 

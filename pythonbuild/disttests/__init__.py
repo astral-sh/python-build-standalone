@@ -55,6 +55,15 @@ class TestPythonInterpreter(unittest.TestCase):
         self.assertTrue(stub.is_file(), f"Missing linker stub: {stub}")
         self.assertIn(f"@rpath/{dylib.name}", stub.read_text())
 
+    @unittest.skipUnless(sys.platform == "darwin", "macOS embedding flags")
+    def test_libpython_embed_rpath(self):
+        pkgconfig = Path(INSTALL_ROOT) / "lib" / "pkgconfig"
+        embed = (pkgconfig / "python3-embed.pc").read_text()
+        libs = next(line for line in embed.splitlines() if line.startswith("Libs:"))
+        rpath = "-Wl,-rpath,${libdir}"
+        self.assertIn(rpath, libs.split())
+        self.assertNotIn(rpath, (pkgconfig / "python3.pc").read_text())
+
     @unittest.skipUnless(sys.platform in ("darwin", "linux"), "Unix extension linkage")
     def test_extension_linkage(self):
         self.assertIn("_io", sys.builtin_module_names)

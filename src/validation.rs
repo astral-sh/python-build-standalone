@@ -819,71 +819,56 @@ const GLOBAL_EXTENSIONS: &[&str] = &[
     "zlib",
 ];
 
-// _sha256 and _sha512 merged into _sha2 in 3.12.
-// _xxinterpchannels added in 3.12.
-// audioop removed in 3.13.
+// Each release inherits the previous release's platform-independent extensions.
+type ExtensionSet = BTreeSet<&'static str>;
 
-const GLOBAL_EXTENSIONS_PYTHON_3_11: &[&str] =
-    &["audioop", "_sha256", "_sha512", "_xxsubinterpreters"];
+static GLOBAL_EXTENSIONS_PYTHON_3_11: Lazy<ExtensionSet> = Lazy::new(|| {
+    let mut modules = ExtensionSet::from_iter(GLOBAL_EXTENSIONS.iter().copied());
+    modules.extend(["audioop", "_sha256", "_sha512", "_xxsubinterpreters"]);
+    modules
+});
 
-const GLOBAL_EXTENSIONS_PYTHON_3_12: &[&str] = &[
-    "audioop",
-    "_sha2",
-    "_xxinterpchannels",
-    "_xxsubinterpreters",
-];
+static GLOBAL_EXTENSIONS_PYTHON_3_12: Lazy<ExtensionSet> = Lazy::new(|| {
+    let mut modules = GLOBAL_EXTENSIONS_PYTHON_3_11.clone();
+    modules.remove("_sha256");
+    modules.remove("_sha512");
+    modules.extend(["_sha2", "_xxinterpchannels"]);
+    modules
+});
 
-const GLOBAL_EXTENSIONS_PYTHON_3_13: &[&str] = &[
-    "_interpchannels",
-    "_interpqueues",
-    "_interpreters",
-    "_sha2",
-    "_suggestions",
-    "_sysconfig",
-];
+static GLOBAL_EXTENSIONS_PYTHON_3_13: Lazy<ExtensionSet> = Lazy::new(|| {
+    let mut modules = GLOBAL_EXTENSIONS_PYTHON_3_12.clone();
+    modules.remove("audioop");
+    modules.remove("_xxinterpchannels");
+    modules.remove("_xxsubinterpreters");
+    modules.extend([
+        "_interpchannels",
+        "_interpqueues",
+        "_interpreters",
+        "_suggestions",
+        "_sysconfig",
+    ]);
+    modules
+});
 
-const GLOBAL_EXTENSIONS_PYTHON_3_14: &[&str] = &[
-    "_interpchannels",
-    "_interpqueues",
-    "_interpreters",
-    "_remote_debugging",
-    "_sha2",
-    "_suggestions",
-    "_sysconfig",
-    "_hmac",
-    "_types",
-    "_zstd",
-];
+static GLOBAL_EXTENSIONS_PYTHON_3_14: Lazy<ExtensionSet> = Lazy::new(|| {
+    let mut modules = GLOBAL_EXTENSIONS_PYTHON_3_13.clone();
+    modules.extend(["_hmac", "_remote_debugging", "_types", "_zstd"]);
+    modules
+});
 
-const GLOBAL_EXTENSIONS_PYTHON_3_15: &[&str] = &[
-    "_interpchannels",
-    "_interpqueues",
-    "_interpreters",
-    "_math_integer",
-    "_remote_debugging",
-    "_sha2",
-    "_suggestions",
-    "_sysconfig",
-    "_hmac",
-    "_types",
-    "_zstd",
-];
+static GLOBAL_EXTENSIONS_PYTHON_3_15: Lazy<ExtensionSet> = Lazy::new(|| {
+    let mut modules = GLOBAL_EXTENSIONS_PYTHON_3_14.clone();
+    modules.insert("_math_integer");
+    modules
+});
 
-const GLOBAL_EXTENSIONS_PYTHON_3_16: &[&str] = &[
-    "_interpchannels",
-    "_interpqueues",
-    "_interpreters",
-    "_remote_debugging",
-    "_sha2",
-    "_suggestions",
-    "_sysconfig",
-    "_hmac",
-    "_types",
-    "_zstd",
-    "math.integer",
-];
-
-const GLOBAL_EXTENSIONS_MACOS: &[&str] = &["_scproxy"];
+static GLOBAL_EXTENSIONS_PYTHON_3_16: Lazy<ExtensionSet> = Lazy::new(|| {
+    let mut modules = GLOBAL_EXTENSIONS_PYTHON_3_15.clone();
+    modules.remove("_math_integer");
+    modules.insert("math.integer");
+    modules
+});
 
 const GLOBAL_EXTENSIONS_POSIX: &[&str] = &[
     "_ctypes_test",
@@ -892,7 +877,11 @@ const GLOBAL_EXTENSIONS_POSIX: &[&str] = &[
     "_dbm",
     "_posixshmem",
     "_posixsubprocess",
+    "_testbuffer",
+    "_testimportmultiple",
     "_testinternalcapi",
+    "_testmultiphase",
+    "_xxtestfuzz",
     "fcntl",
     "grp",
     "posix",
@@ -903,10 +892,6 @@ const GLOBAL_EXTENSIONS_POSIX: &[&str] = &[
     "termios",
 ];
 
-const GLOBAL_EXTENSIONS_POSIX_PRE_3_13: &[&str] = &["_crypt"];
-
-const GLOBAL_EXTENSIONS_LINUX_PRE_3_13: &[&str] = &["spwd"];
-
 const GLOBAL_EXTENSIONS_WINDOWS: &[&str] = &[
     "_overlapped",
     "_winapi",
@@ -915,13 +900,6 @@ const GLOBAL_EXTENSIONS_WINDOWS: &[&str] = &[
     "winreg",
     "winsound",
 ];
-
-const GLOBAL_EXTENSIONS_WINDOWS_3_14: &[&str] = &["_wmi"];
-
-const GLOBAL_EXTENSIONS_WINDOWS_PRE_3_13: &[&str] = &["_msi"];
-
-/// Extension modules not present in Windows static builds.
-const GLOBAL_EXTENSIONS_WINDOWS_NO_STATIC: &[&str] = &["_testinternalcapi", "_tkinter"];
 
 fn allowed_dylibs_for_triple(triple: &str) -> Vec<MachOAllowedDylib> {
     match triple {
@@ -1831,123 +1809,78 @@ fn validate_possible_object_file(
     Ok(context)
 }
 
+fn expected_extension_modules(
+    version: &str,
+    target_triple: &str,
+    static_crt: bool,
+) -> Result<ExtensionSet> {
+    let mut wanted = match version {
+        "3.11" => GLOBAL_EXTENSIONS_PYTHON_3_11.clone(),
+        "3.12" => GLOBAL_EXTENSIONS_PYTHON_3_12.clone(),
+        "3.13" => GLOBAL_EXTENSIONS_PYTHON_3_13.clone(),
+        "3.14" => GLOBAL_EXTENSIONS_PYTHON_3_14.clone(),
+        "3.15" => GLOBAL_EXTENSIONS_PYTHON_3_15.clone(),
+        "3.16" => GLOBAL_EXTENSIONS_PYTHON_3_16.clone(),
+        _ => return Err(anyhow!("unsupported Python version: {version}")),
+    };
+    let pre_3_13 = matches!(version, "3.11" | "3.12");
+
+    if target_triple.contains("-pc-windows-") {
+        wanted.extend(GLOBAL_EXTENSIONS_WINDOWS);
+        if version != "3.11" {
+            wanted.insert("_wmi");
+        }
+        if pre_3_13 {
+            wanted.insert("_msi");
+        }
+        if static_crt {
+            wanted.remove("_tkinter");
+        }
+    }
+
+    let is_macos = target_triple.contains("-apple-darwin");
+    let is_linux = target_triple.contains("-unknown-linux-");
+    if is_linux || is_macos {
+        // Windows builds omit the test extensions, including _testinternalcapi.
+        wanted.extend(GLOBAL_EXTENSIONS_POSIX);
+        if pre_3_13 {
+            wanted.insert("_crypt");
+        }
+        if version != "3.11" {
+            wanted.insert("_testsinglephase");
+        }
+        if version == "3.13" {
+            wanted.insert("_testexternalinspection");
+        }
+        if !static_crt {
+            wanted.insert("_testcapi");
+            if !pre_3_13 {
+                wanted.insert("_testlimitedcapi");
+            }
+        }
+    }
+
+    if is_macos {
+        wanted.insert("_scproxy");
+    }
+    if is_linux && pre_3_13 {
+        wanted.insert("spwd");
+        if !target_triple.contains("-unknown-linux-musl") {
+            wanted.insert("ossaudiodev");
+        }
+    }
+
+    Ok(wanted)
+}
+
 fn validate_extension_modules(
     python_major_minor: &str,
     target_triple: &str,
     static_crt: bool,
     have_extensions: &BTreeSet<&str>,
 ) -> Result<Vec<String>> {
+    let wanted = expected_extension_modules(python_major_minor, target_triple, static_crt)?;
     let mut errors = vec![];
-
-    let is_macos = target_triple.contains("-apple-darwin");
-    let is_linux = target_triple.contains("-unknown-linux-");
-    let is_windows = target_triple.contains("-pc-windows-");
-    let is_linux_musl = target_triple.contains("-unknown-linux-musl");
-
-    let mut wanted = BTreeSet::from_iter(GLOBAL_EXTENSIONS.iter().copied());
-
-    match python_major_minor {
-        "3.11" => {
-            wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_11);
-        }
-        "3.12" => {
-            wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_12);
-        }
-        "3.13" => {
-            wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_13);
-        }
-        "3.14" => {
-            wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_14);
-        }
-        "3.15" => {
-            wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_15);
-        }
-        "3.16" => {
-            wanted.extend(GLOBAL_EXTENSIONS_PYTHON_3_16);
-        }
-        _ => {
-            panic!("unhandled Python version: {python_major_minor}");
-        }
-    }
-
-    if is_macos {
-        wanted.extend(GLOBAL_EXTENSIONS_POSIX);
-
-        if matches!(python_major_minor, "3.11" | "3.12") {
-            wanted.extend(GLOBAL_EXTENSIONS_POSIX_PRE_3_13);
-        }
-
-        wanted.extend(GLOBAL_EXTENSIONS_MACOS);
-    }
-
-    if is_windows {
-        wanted.extend(GLOBAL_EXTENSIONS_WINDOWS);
-
-        if matches!(python_major_minor, "3.11" | "3.12") {
-            wanted.extend(GLOBAL_EXTENSIONS_WINDOWS_PRE_3_13);
-        }
-
-        if matches!(python_major_minor, "3.14" | "3.15" | "3.16") {
-            wanted.extend(GLOBAL_EXTENSIONS_WINDOWS_3_14);
-        }
-
-        if static_crt {
-            for x in GLOBAL_EXTENSIONS_WINDOWS_NO_STATIC {
-                wanted.remove(*x);
-            }
-        }
-    }
-
-    if is_linux {
-        wanted.extend(GLOBAL_EXTENSIONS_POSIX);
-
-        if matches!(python_major_minor, "3.11" | "3.12") {
-            wanted.extend(GLOBAL_EXTENSIONS_POSIX_PRE_3_13);
-        }
-
-        if matches!(python_major_minor, "3.11" | "3.12") {
-            wanted.extend(GLOBAL_EXTENSIONS_LINUX_PRE_3_13);
-        }
-
-        if !is_linux_musl && matches!(python_major_minor, "3.11" | "3.12") {
-            wanted.insert("ossaudiodev");
-        }
-    }
-
-    if is_linux || is_macos {
-        wanted.extend([
-            "_testbuffer",
-            "_testimportmultiple",
-            "_testmultiphase",
-            "_xxtestfuzz",
-        ]);
-
-        if !static_crt {
-            wanted.insert("_testcapi");
-
-            if !matches!(python_major_minor, "3.11" | "3.12") {
-                wanted.insert("_testlimitedcapi");
-            }
-        }
-    }
-
-    if (is_linux || is_macos) && matches!(python_major_minor, "3.13") {
-        wanted.insert("_testexternalinspection");
-    }
-
-    if (is_linux || is_macos)
-        && matches!(
-            python_major_minor,
-            "3.12" | "3.13" | "3.14" | "3.15" | "3.16"
-        )
-    {
-        wanted.insert("_testsinglephase");
-    }
-
-    // _wmi is Windows only on 3.12+.
-    if matches!(python_major_minor, "3.12" | "3.13") && is_windows {
-        wanted.insert("_wmi");
-    }
 
     for extra in have_extensions.difference(&wanted) {
         errors.push(format!("extra/unknown extension module: {extra}"));

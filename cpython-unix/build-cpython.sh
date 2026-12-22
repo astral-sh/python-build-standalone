@@ -1525,5 +1525,13 @@ cp -av "${ROOT}/stdlib-test-annotations.json" "${ROOT}/out/python/build/stdlib-t
 find "${ROOT}/out/python/install/lib/pkgconfig" -name \*.pc -type f -exec \
     sed "${sed_args[@]}" 's|^prefix=/install|prefix=${pcfiledir}/../..|' {} +
 
+if [[ "${PYBUILD_PLATFORM}" = macos* && "${PYBUILD_SHARED}" = "1" ]]; then
+    # Meson resolves -lpython to the dylib and removes its build rpath on
+    # install. Supply an explicit rpath so dyld can resolve the dylib's
+    # @rpath install name in the installed executable.
+    find "${ROOT}/out/python/install/lib/pkgconfig" -name 'python-*-embed.pc' -type f -exec \
+        sed "${sed_args[@]}" '/^Libs: /s|$| -Wl,-rpath,${libdir}|' {} +
+fi
+
 mkdir "${ROOT}/out/python/licenses"
 cp "${ROOT}"/LICENSE.*.txt "${ROOT}/out/python/licenses/"

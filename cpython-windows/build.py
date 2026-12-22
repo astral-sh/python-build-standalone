@@ -32,6 +32,7 @@ from pythonbuild.utils import (
     download_entry,
     extract_tar_to_directory,
     extract_zip_to_directory,
+    hash_path,
     normalize_tar_archive,
     release_tag_from_git,
     validate_python_json,
@@ -42,6 +43,8 @@ BUILD = ROOT / "build"
 DIST = ROOT / "dist"
 SUPPORT = ROOT / "cpython-windows"
 STDLIB_TEST_ANNOTATIONS = ROOT / "stdlib-test-annotations.yml"
+
+OPENSSL_ENTRY = "openssl-3.5"
 
 TARGET_ARCHITECTURES = {
     "i686-pc-windows-msvc": "x86",
@@ -570,6 +573,11 @@ def run_msbuild(
     exec_and_log(args, str(pcbuild_path), os.environ)
 
 
+def openssl_with_uplink(python: str) -> bool:
+    # Keep this in sync with the OpenSSL variant in generate_windows_graph() in ci-matrix.py.
+    return python == "cpython-3.11"
+
+
 def build_openssl_for_arch(
     perl_path,
     arch: str,
@@ -632,7 +640,7 @@ def build_openssl_for_arch(
         f"--prefix=/{prefix}",
     ]
     if with_uplink:
-        log("building OpenSSL with uplink support for Python <3.12")
+        log("building OpenSSL with uplink support")
     else:
         configure_args.append("no-uplink")
 
@@ -748,6 +756,22 @@ def build_openssl(
             create_tar_from_directory(fh, install)
 
 
+# The reviewed scripts differ only in the default ARM32 selection and
+# Cygwin installer. We specify the architecture and supply Cygwin ourselves.
+LIBFFI_PREPARE_HASHES = {
+    "ee2ce6baaa441f01907806376f25c5affdec0fe26707978d423d0c2203a61139",
+    "617b434a4f79bef8934a0d5613c88ff859a2f95dba13b4521d3ba317cbdbeb19",
+}
+
+
+def check_libffi_script(python: str, script: pathlib.Path) -> None:
+    digest = hash_path(script)
+    if digest not in LIBFFI_PREPARE_HASHES:
+        raise ValueError(
+            f"Unreviewed {python} prepare_libffi.bat ({digest}); review LIBFFI_PREPARE_HASHES"
+        )
+
+
 def build_libffi(
     python: str,
     arch: str,
@@ -755,6 +779,7 @@ def build_libffi(
     msvc_version: str,
     vc_tools_version: str,
     dest_archive: pathlib.Path,
+    check_variant: bool = False,
 ):
     with tempfile.TemporaryDirectory(prefix="libffi-build-") as td:
         td = pathlib.Path(td)
@@ -771,6 +796,9 @@ def build_libffi(
         prepare_libffi = (
             td / f"Python-{python_entry['version']}" / "PCbuild" / "prepare_libffi.bat"
         )
+
+        if check_variant:
+            check_libffi_script(python, prepare_libffi)
 
         # The upstream script activates Visual Studio again. Keep it on the
         # same version selection as OpenSSL and CPython, and stop if setup fails.
@@ -1166,6 +1194,7 @@ def build_cpython(
     openssl_archive,
     libffi_archive,
     openssl_entry: str,
+    check_libffi_variant: bool = False,
 ) -> pathlib.Path:
     parsed_build_options = set(build_options.split("+"))
     debug = "debug" in parsed_build_options
@@ -1350,6 +1379,11 @@ def build_cpython(
         ).unlink()
 
         cpython_source_path = td / f"Python-{python_version}"
+        if check_libffi_variant:
+            check_libffi_script(
+                python_entry_name,
+                cpython_source_path / "PCbuild" / "prepare_libffi.bat",
+            )
 
         # Keep ensurepip's bundled pip in sync with the pip installed below.
         ensurepip = cpython_source_path / "Lib" / "ensurepip"
@@ -1763,6 +1797,65 @@ def fetch_strawberry_perl() -> pathlib.Path:
     return strawberryperl
 
 
+def dependency_archives(args: argparse.Namespace) -> dict[str, pathlib.Path]:
+    if args.dependency_dir is not None:
+        # CI selects compatible artifacts in the build graph. Each job has
+        # its own directory with one archive per dependency.
+        return {
+            "openssl": args.dependency_dir / "openssl.tar",
+            "libffi": args.dependency_dir / "libffi.tar",
+        }
+
+    # Preserve the existing local archive names and reuse behavior.
+    uplink = "uplink" if openssl_with_uplink(args.python) else "no-uplink"
+    compiler = f"{args.platform_toolset}-{args.vc_tools_version}"
+    return {
+        "openssl": BUILD
+        / (
+            f"{OPENSSL_ENTRY}-{args.target_triple}-{args.options}-{uplink}-{compiler}.tar"
+        ),
+        "libffi": BUILD
+        / (
+            f"libffi-{DOWNLOADS['libffi']['version']}-{args.target_triple}-"
+            f"{args.options}-{compiler}.tar"
+        ),
+    }
+
+
+def ensure_dependency(dependency: str, archive: pathlib.Path, args: argparse.Namespace):
+    LOG_PREFIX[0] = dependency
+    if archive.is_file():
+        log(f"reusing {archive.name}")
+        return
+
+    log(f"building {archive.name}")
+    arch = TARGET_ARCHITECTURES[args.target_triple]
+    # Publish only a complete archive, even if a local build is interrupted.
+    archive.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=archive.parent) as td:
+        tmp = pathlib.Path(td) / archive.name
+        if dependency == "openssl":
+            perl_path = fetch_strawberry_perl() / "perl" / "bin" / "perl.exe"
+            build_openssl(
+                OPENSSL_ENTRY,
+                perl_path,
+                arch,
+                tmp,
+                with_uplink=openssl_with_uplink(args.python),
+            )
+        else:
+            build_libffi(
+                args.python,
+                arch,
+                args.sh,
+                args.vs,
+                args.vc_tools_version,
+                tmp,
+                check_variant=args.dependency_dir is not None,
+            )
+        tmp.replace(archive)
+
+
 def main() -> None:
     BUILD.mkdir(exist_ok=True)
 
@@ -1809,7 +1902,18 @@ def main() -> None:
         help="Build options to apply when compiling Python",
     )
     parser.add_argument(
-        "--sh", required=True, help="Path to sh.exe in a cygwin or mingw installation"
+        "--sh",
+        required=True,
+        type=pathlib.Path,
+        help="Path to sh.exe in a cygwin or mingw installation",
+    )
+    parser.add_argument(
+        "--dependency", choices=("openssl", "libffi"), help="Build only this dependency"
+    )
+    parser.add_argument(
+        "--dependency-dir",
+        type=pathlib.Path,
+        help="Read or write openssl.tar and libffi.tar in an isolated directory",
     )
     parser.add_argument(
         "--windows-sdk-version",
@@ -1825,17 +1929,16 @@ def main() -> None:
     )
 
     args = parser.parse_args()
-    build_options = args.options
-    target_triple = args.target_triple or default_target_triple()
-    arch = TARGET_ARCHITECTURES[target_triple]
-    platform_toolset = args.platform_toolset or (
+    args.target_triple = args.target_triple or default_target_triple()
+    arch = TARGET_ARCHITECTURES[args.target_triple]
+    args.platform_toolset = args.platform_toolset or (
         "v145"
         if arch == "amd64"
         and meets_python_minimum_version(DOWNLOADS[args.python]["version"], "3.15")
         else "v143"
     )
-    vc_tools_version = args.vc_tools_version or (
-        "14.5" if platform_toolset == "v145" else "14.4"
+    args.vc_tools_version = args.vc_tools_version or (
+        "14.5" if args.platform_toolset == "v145" else "14.4"
     )
 
     log_path = BUILD / "build.log"
@@ -1843,61 +1946,29 @@ def main() -> None:
     with log_path.open("wb") as log_fh:
         LOG_FH[0] = log_fh
 
-        log(f"building for {target_triple}")
-        log(f"using {platform_toolset} with MSVC {vc_tools_version}")
-        build_env = get_visual_studio_environment(args.vs, arch, vc_tools_version)
+        log(f"building for {args.target_triple}")
+        log(f"using {args.platform_toolset} with MSVC {args.vc_tools_version}")
+        build_env = get_visual_studio_environment(args.vs, arch, args.vc_tools_version)
         os.environ.update(build_env)
-
-        compiler_cache_key = f"{platform_toolset}-{vc_tools_version}"
-
-        # TODO need better dependency checking.
-
-        openssl_entry = "openssl-3.5"
-        openssl_with_uplink = args.python == "cpython-3.11"
-        if openssl_with_uplink:
-            openssl_build_options = f"{build_options}-uplink"
-        else:
-            openssl_build_options = f"{build_options}-no-uplink"
-
-        openssl_archive = BUILD / (
-            f"{openssl_entry}-{target_triple}-{openssl_build_options}-{compiler_cache_key}.tar"
-        )
-        if not openssl_archive.exists():
-            perl_path = fetch_strawberry_perl() / "perl" / "bin" / "perl.exe"
-            LOG_PREFIX[0] = "openssl"
-            build_openssl(
-                openssl_entry,
-                perl_path,
-                arch,
-                dest_archive=openssl_archive,
-                with_uplink=openssl_with_uplink,
-            )
-
-        libffi_archive = BUILD / (
-            f"libffi-{DOWNLOADS['libffi']['version']}-{target_triple}-"
-            f"{build_options}-{compiler_cache_key}.tar"
-        )
-        if not libffi_archive.exists():
-            build_libffi(
-                args.python,
-                arch,
-                pathlib.Path(args.sh),
-                args.vs,
-                vc_tools_version,
-                libffi_archive,
-            )
+        archives = dependency_archives(args)
+        if args.dependency:
+            ensure_dependency(args.dependency, archives[args.dependency], args)
+            return
+        for name, archive in archives.items():
+            ensure_dependency(name, archive, args)
 
         LOG_PREFIX[0] = "cpython"
         tar_path = build_cpython(
             args.python,
-            target_triple,
+            args.target_triple,
             arch,
-            build_options=build_options,
-            platform_toolset=platform_toolset,
+            build_options=args.options,
+            platform_toolset=args.platform_toolset,
             windows_sdk_version=args.windows_sdk_version,
-            openssl_archive=openssl_archive,
-            libffi_archive=libffi_archive,
-            openssl_entry=openssl_entry,
+            openssl_archive=archives["openssl"],
+            libffi_archive=archives["libffi"],
+            openssl_entry=OPENSSL_ENTRY,
+            check_libffi_variant=args.dependency_dir is not None,
         )
 
         if "PYBUILD_RELEASE_TAG" in os.environ:

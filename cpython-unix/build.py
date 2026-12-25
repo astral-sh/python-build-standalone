@@ -99,6 +99,14 @@ def add_target_env(env, build_platform, target_triple, build_env, build_options)
     else:
         extra_target_cflags = ["-O3"]
     extra_target_cflags += list(settings.get("target_cflags", []))
+    if "no-frame-pointer" in build_options:
+        # Drop the frame-pointer flags. They are enabled by default so perf
+        # can unwind stacks; this option trades that for speed.
+        extra_target_cflags = [
+            flag
+            for flag in extra_target_cflags
+            if flag not in ("-fno-omit-frame-pointer", "-mno-omit-leaf-frame-pointer")
+        ]
     extra_target_ldflags = list(settings.get("target_ldflags", []))
     extra_host_cflags = []
     extra_host_ldflags = list(settings.get("host_ldflags", []))
@@ -1034,6 +1042,7 @@ def main():
     options.update({"debug", "noopt", "pgo", "lto", "pgo+lto"})
     options.update({f"freethreaded+{option}" for option in options})
     options.update({f"{option}+static" for option in options})
+    options.update({f"{option}+no-frame-pointer" for option in options})
     parser.add_argument(
         "--options",
         choices=options,

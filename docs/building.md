@@ -31,6 +31,8 @@ $ uv run --no-dev build.py --options pgo
 $ uv run --no-dev build.py --options debug
 # Produce a free-threaded build without extra optimizations
 $ uv run --no-dev build.py --options freethreaded+noopt
+# Disable frame pointers (faster, but perf stack unwinding is worse)
+$ uv run --no-dev build.py --options pgo+lto+no-frame-pointer
 ```
 
 Different platforms support different build options.

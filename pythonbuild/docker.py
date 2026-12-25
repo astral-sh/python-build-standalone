@@ -79,6 +79,21 @@ def ensure_docker_image(client, fh, image_path, platform=None):
     ]
     if platform:
         args.append(f"--platform={platform}")
+
+    # Forward proxy settings to BuildKit so RUN instructions (apt, pip, ...)
+    # inside the image build can reach the network.
+    for var in (
+        "http_proxy",
+        "https_proxy",
+        "no_proxy",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+    ):
+        value = os.environ.get(var)
+        if value:
+            args.append(f"--build-arg={var}={value}")
+
     args.append("-")
 
     with subprocess.Popen(

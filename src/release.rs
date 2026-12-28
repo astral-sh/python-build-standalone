@@ -206,7 +206,8 @@ pub static RELEASE_TRIPLES: Lazy<BTreeMap<&'static str, TripleRelease>> = Lazy::
         },
     );
     // POWER9 variant builds Python 3.11+; POWER10/11 variants build Python 3.12+
-    // (matching `python_versions` in ci-targets.yaml).
+    // (matching `python_versions` in ci-targets.yaml). These optimized variants
+    // are only released as `lto` builds to limit the number of release artifacts.
     for (triple, min_python) in [
         ("ppc64le_power9-unknown-linux-gnu", ">=3.11"),
         ("ppc64le_power10-unknown-linux-gnu", ">=3.12"),
@@ -215,13 +216,13 @@ pub static RELEASE_TRIPLES: Lazy<BTreeMap<&'static str, TripleRelease>> = Lazy::
         h.insert(
             triple,
             TripleRelease {
-                suffixes: linux_suffixes_nopgo.clone(),
+                suffixes: vec!["lto"],
                 install_only_suffix: "lto",
                 freethreaded_install_only_suffix: "freethreaded+lto",
                 python_version_requirement: Some(VersionSpecifier::from_str(min_python).unwrap()),
                 conditional_suffixes: vec![ConditionalSuffixes {
                     python_version_requirement: VersionSpecifier::from_str(">=3.13").unwrap(),
-                    suffixes: linux_suffixes_nopgo_freethreaded.clone(),
+                    suffixes: vec!["freethreaded+lto"],
                 }],
             },
         );

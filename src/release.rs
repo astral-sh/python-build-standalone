@@ -205,10 +205,12 @@ pub static RELEASE_TRIPLES: Lazy<BTreeMap<&'static str, TripleRelease>> = Lazy::
             }],
         },
     );
-    for triple in [
-        "ppc64le_power9-unknown-linux-gnu",
-        "ppc64le_power10-unknown-linux-gnu",
-        "ppc64le_power11-unknown-linux-gnu",
+    // POWER9 variant builds Python 3.11+; POWER10/11 variants build Python 3.12+
+    // (matching `python_versions` in ci-targets.yaml).
+    for (triple, min_python) in [
+        ("ppc64le_power9-unknown-linux-gnu", ">=3.11"),
+        ("ppc64le_power10-unknown-linux-gnu", ">=3.12"),
+        ("ppc64le_power11-unknown-linux-gnu", ">=3.12"),
     ] {
         h.insert(
             triple,
@@ -216,7 +218,7 @@ pub static RELEASE_TRIPLES: Lazy<BTreeMap<&'static str, TripleRelease>> = Lazy::
                 suffixes: linux_suffixes_nopgo.clone(),
                 install_only_suffix: "lto",
                 freethreaded_install_only_suffix: "freethreaded+lto",
-                python_version_requirement: Some(VersionSpecifier::from_str(">=3.10").unwrap()),
+                python_version_requirement: Some(VersionSpecifier::from_str(min_python).unwrap()),
                 conditional_suffixes: vec![ConditionalSuffixes {
                     python_version_requirement: VersionSpecifier::from_str(">=3.13").unwrap(),
                     suffixes: linux_suffixes_nopgo_freethreaded.clone(),

@@ -157,7 +157,11 @@ def expand_default_triples(
                 if arch_filters:
                     if config["arch"] not in arch_filters:
                         continue
-                    if config.get("arch_variant") != d_arch_variant:
+                    # arch:ppc64le also selects the power9/10/11 variants.
+                    if (
+                        config["arch"] != "ppc64le"
+                        and config.get("arch_variant") != d_arch_variant
+                    ):
                         continue
                 elif "all" not in arch_labels and (
                     config["arch"] != d_arch

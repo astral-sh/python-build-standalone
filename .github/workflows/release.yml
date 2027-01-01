@@ -190,7 +190,7 @@ jobs:
           echo "directory=$directory" >> "$GITHUB_OUTPUT"
 
       - name: Publish archives to Astral mirror
-        uses: astral-sh/github-actions/upload-r2@46d9685eed35b39a3d83a8dde3a3b4e1bff97a8a # 2026.11.19.0
+        uses: astral-sh/github-actions/upload-r2@ff43423cbbeb19ef26cde92fe1636bcf871232cc # 2026.12.16.0
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.MIRROR_R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.MIRROR_R2_SECRET_ACCESS_KEY }}
@@ -207,7 +207,7 @@ jobs:
           dry-run: ${{ inputs.dry-run }}
 
       - name: Publish SHA256SUMS to Astral mirror
-        uses: astral-sh/github-actions/upload-r2@46d9685eed35b39a3d83a8dde3a3b4e1bff97a8a # 2026.11.19.0
+        uses: astral-sh/github-actions/upload-r2@ff43423cbbeb19ef26cde92fe1636bcf871232cc # 2026.12.16.0
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.MIRROR_R2_ACCESS_KEY_ID }}
           AWS_SECRET_ACCESS_KEY: ${{ secrets.MIRROR_R2_SECRET_ACCESS_KEY }}
